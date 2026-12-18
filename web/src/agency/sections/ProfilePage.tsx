@@ -4,6 +4,7 @@ import { AppShell } from '../../components/layout/AppShell';
 import { Badge, Button, Input, PageHeader, Tabs } from '../../components/ui/kit';
 import { formatPaymentTerms } from '../../shared/format';
 import * as agencyApi from '../../api/agency.api';
+import { AlertMessage } from '../../components/ui/AlertMessage';
 
 const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-IN') : '—');
 const DOC_TONE: Record<string, 'green' | 'amber' | 'red' | 'slate'> = { VERIFIED: 'green', APPROVED: 'green', UPLOADED: 'amber', PENDING: 'amber', REJECTED: 'red' };
@@ -61,7 +62,7 @@ function ResaleMarkupCard({ current }: { current: string }) {
         {saved && <span className="text-xs font-semibold text-emerald-600">Saved ✓</span>}
       </div>
       {!valid && value.trim() !== '' && <p className="mt-2 text-xs text-red-500">Markup must be between 0 and 500.</p>}
-      {saveM.isError && <p className="mt-2 text-xs text-red-500">Could not save — please try again.</p>}
+      <AlertMessage message={saveM.isError && 'Could not save. Please try again.'} onClose={() => saveM.reset()} />
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { type FormEvent, useEffect, useState } from 'react';
+import { PiArrowLeftLight, PiArrowRightLight, PiCheckLight, PiFileTextLight } from 'react-icons/pi';
 import { Link, useNavigate } from '../lib/router';
 import * as onboardingApi from '../api/onboarding.api';
 import {
@@ -7,14 +8,41 @@ import {
   saveResumeSession,
 } from '../store/onboardingSession';
 import type { DocType, DocumentSummary, DraftFields } from '../types/onboarding';
-import { ThemeToggle } from '../components/ThemeToggle';
+import {
+  AuthShell,
+  Spinner,
+  inputClass as authInputClass,
+  labelClass as authLabelClass,
+  linkClass,
+  mutedTextClass,
+  panelCardClass,
+  primaryButtonClass,
+  secondaryButtonClass,
+} from '../auth/AuthLayout';
+import { AlertMessage } from '../components/ui/AlertMessage';
+import { CountryPicker } from '../shared/CountryPicker';
+import { PhoneInput } from '../shared/PhoneInput';
+import { countryByName } from '../shared/countries';
+import { keepCaret } from '../shared/keepCaret';
+import {
+  INDIAN_STATES,
+  acceptTyping,
+  formatProblem,
+  isIndianAddress,
+  normaliseField,
+  normaliseFields,
+  panFromGstin,
+  type TextField,
+} from './validation';
 
 interface FieldDef {
-  name: keyof DraftFields;
+  name: TextField;
   label: string;
   placeholder?: string;
   type?: string;
   optional?: boolean;
+  /** Phones show the number keypad. */
+  digits?: boolean;
 }
 
 interface StepDef {
@@ -28,7 +56,7 @@ const STEPS: StepDef[] = [
     num: 1,
     title: 'Partner Mode & Identity',
     fields: [
-      { name: 'legalName', label: 'Legal Name' },
+      { name: 'legalName', label: 'Legal Name', placeholder: 'As on PAN / GST registration' },
       { name: 'gstin', label: 'GSTIN', placeholder: '22AAAAA0000A1Z5' },
       { name: 'pan', label: 'PAN', placeholder: 'AAAAA0000A' },
     ],
@@ -37,13 +65,13 @@ const STEPS: StepDef[] = [
     num: 2,
     title: 'Contact & Office Address',
     fields: [
-      { name: 'businessContactEmail', label: 'Business email', type: 'email' },
-      { name: 'businessContactPhone', label: 'Business phone', placeholder: '10-digit mobile' },
-      { name: 'addressLine1', label: 'Address line 1' },
-      { name: 'addressLine2', label: 'Address line 2', optional: true },
-      { name: 'city', label: 'City' },
-      { name: 'state', label: 'State' },
-      { name: 'postalCode', label: 'Postal code', placeholder: '560001' },
+      { name: 'businessContactEmail', label: 'Business email', type: 'email', placeholder: 'contact@yourcompany.com' },
+      { name: 'businessContactPhone', label: 'Business phone' },
+      { name: 'addressLine1', label: 'Address line 1', placeholder: 'Building, street' },
+      { name: 'addressLine2', label: 'Address line 2', optional: true, placeholder: 'Area, landmark' },
+      { name: 'city', label: 'City', placeholder: 'e.g. Kochi' },
+      { name: 'state', label: 'State', placeholder: 'e.g. Kerala' },
+      { name: 'postalCode', label: 'Postal code', placeholder: '6-digit PIN code', digits: true },
       { name: 'country', label: 'Country' },
     ],
   },
@@ -51,14 +79,15 @@ const STEPS: StepDef[] = [
     num: 3,
     title: 'Representative & Bank Setup',
     fields: [
-      { name: 'repName', label: 'Representative name' },
-      { name: 'repDesignation', label: 'Designation' },
-      { name: 'repEmail', label: 'Personal email', type: 'email' },
-      { name: 'repMobile', label: 'Personal mobile', placeholder: '10-digit mobile' },
-      { name: 'repAadhaarRef', label: 'Aadhaar reference (for eKYC)' },
-      { name: 'bankAccount', label: 'Bank account number' },
+      { name: 'repName', label: 'Representative name', placeholder: 'Full name as on ID' },
+      { name: 'repDesignation', label: 'Designation', placeholder: 'e.g. Managing Director' },
+      { name: 'repEmail', label: 'Personal email', type: 'email', placeholder: 'name@example.com' },
+      { name: 'repMobile', label: 'Personal mobile' },
+      // The server stores an opaque eKYC reference, never the raw 12-digit Aadhaar number.
+      { name: 'repAadhaarRef', label: 'Aadhaar reference (for eKYC)', placeholder: 'eKYC reference ID, not Aadhaar no.' },
+      { name: 'bankAccount', label: 'Bank account number', placeholder: 'e.g. 001234567890', digits: true },
       { name: 'ifsc', label: 'IFSC code', placeholder: 'ABCD0123456' },
-      { name: 'accountHolder', label: 'Account holder name' },
+      { name: 'accountHolder', label: 'Account holder name', placeholder: 'Name as on bank account' },
     ],
   },
   {
@@ -68,30 +97,85 @@ const STEPS: StepDef[] = [
   },
 ];
 
+const STEP_HINTS: Record<number, string> = {
+  1: 'Select path & identity IDs',
+  2: 'Enter contacts & business address',
+  3: 'Setup representative & bank keys',
+  4: 'Provide KYC documents & submit',
+};
+
 const DOC_TYPES: { value: DocType; label: string }[] = [
   { value: 'REGISTRATION_PROOF', label: 'Registration proof' },
   { value: 'ADDRESS_PROOF', label: 'Address proof' },
   { value: 'OTHER', label: 'Other document' },
 ];
 
+/** Small uppercase heading used for the sections of the form. */
+// Larger type than the shared sign-in form, for this long registration form only.
+const inputClass = authInputClass.replace('text-sm', 'text-base');
+const labelClass = authLabelClass.replace('text-sm', 'text-base');
+/** Marks a field as mandatory (red asterisk) or optional, so every input says which it is. */
+function FieldMark({ optional = false }: { optional?: boolean }) {
+  return optional ? (
+    <span className={`font-normal ${mutedTextClass}`}> (optional)</span>
+  ) : (
+    <span className="ml-0.5 text-red-600 dark:text-red-400" aria-label="required" title="Required">
+      *
+    </span>
+  );
+}
+
+const INDEPENDENT_DESIGNATION = 'Independent Agent';
+
+/** The partner type asked for in the link (?type=agency or ?type=independent), if any. */
+function linkedPartnerType(): boolean | undefined {
+  const type = new URLSearchParams(window.location.search).get('type');
+  return type === 'independent' ? true : type === 'agency' ? false : undefined;
+}
+
+/** Switches the form between independent agent (no GSTIN, fixed designation) and agency. */
+function withPartnerType(fields: DraftFields, isIndependent: boolean): DraftFields {
+  if (isIndependent) return { ...fields, isIndependent, gstin: '', repDesignation: INDEPENDENT_DESIGNATION };
+  return {
+    ...fields,
+    isIndependent,
+    repDesignation: fields.repDesignation === INDEPENDENT_DESIGNATION ? '' : fields.repDesignation,
+  };
+}
+
+/** Outside India the state is typed in, and the postal code is optional as some countries have none. */
+function forCountry(field: FieldDef, fields: DraftFields): FieldDef {
+  if (isIndianAddress(fields)) return field;
+  if (field.name === 'state') return { ...field, label: 'State / region', placeholder: 'e.g. Dubai' };
+  if (field.name === 'postalCode') return { ...field, optional: true, digits: false, placeholder: 'If your country uses one' };
+  return field;
+}
+
+/** Why a field can't be accepted yet (blank or badly formatted), or null when it is fine. */
+function problemWith(listed: FieldDef, fields: DraftFields): string | null {
+  const field = forCountry(listed, fields);
+  if (field.name === 'gstin' && fields.isIndependent) return null;
+  if (!fields[field.name]?.trim()) return field.optional ? null : `${field.label} is required`;
+  return formatProblem(field.name, fields);
+}
+
+const sectionHeadingClass = 'text-sm font-semibold uppercase tracking-wider text-[#151515] dark:text-[#eef36b]';
+/** Bordered section of the form. */
+const sectionClass = 'rounded-2xl border border-[#e2e8f0] p-5 dark:border-[#1e293b]';
+
 export function RegisterPage() {
   const navigate = useNavigate();
   const [currentStep, setCurrentStep] = useState(1);
-  const [fields, setFields] = useState<DraftFields>(() => {
-    const query = new URLSearchParams(window.location.search);
-    const initialIndependent = query.get('type') === 'independent';
-    return {
-      country: 'India',
-      isIndependent: initialIndependent,
-      repDesignation: initialIndependent ? 'Independent Agent' : '',
-    };
-  });
+  const [fields, setFields] = useState<DraftFields>(() =>
+    withPartnerType({ country: 'India', repDesignation: '' }, linkedPartnerType() ?? false),
+  );
   const [session, setSession] = useState(() => loadResumeSession());
   const [documents, setDocuments] = useState<DocumentSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const [copied, setCopied] = useState(false);
+  // Fields whose problem may be shown: ones the person has left, or tried to go past.
+  const [checked, setChecked] = useState<ReadonlySet<TextField>>(new Set());
 
   useEffect(() => {
     if (!session) return;
@@ -106,7 +190,14 @@ export function RegisterPage() {
         void _id;
         void _s;
         void _sub;
-        setFields((prev) => ({ ...prev, ...rest }));
+        // Only take the fields the draft actually has; empty ones come back as null and would
+        // replace the form's blank strings with values the save request cannot send.
+        const filled = Object.fromEntries(Object.entries(rest).filter(([, value]) => value !== null));
+        // The type picked on the sign-in page wins over the one the draft was saved with.
+        setFields((prev) => {
+          const saved = normaliseFields({ ...prev, ...filled });
+          return withPartnerType(saved, linkedPartnerType() ?? !!saved.isIndependent);
+        });
         return onboardingApi.listDocuments(session.applicationId, session.resumeToken);
       })
       .then((res) => res && setDocuments(res.documents))
@@ -120,12 +211,27 @@ export function RegisterPage() {
     setFields((prev) => ({ ...prev, [name]: value }));
   }
 
-  function copyToken() {
-    if (session) {
-      navigator.clipboard.writeText(session.resumeToken);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    }
+  /** Takes in typing, keeping the cursor in place when some of it was not allowed. */
+  function typeInto(name: TextField, input: HTMLInputElement) {
+    const accepted = acceptTyping(name, input.value, fields);
+    keepCaret(input, input.value, accepted);
+    update(name, accepted);
+    // A GSTIN has its holder's PAN inside it, so the PAN need not be typed.
+    const pan = name === 'gstin' ? panFromGstin(accepted) : undefined;
+    if (pan) update('pan', pan);
+  }
+
+  function changeCountry(country: string) {
+    setFields((prev) => {
+      const next = { ...prev, country };
+      // An Indian state and PIN code mean nothing elsewhere, and the other way round.
+      return isIndianAddress(prev) === isIndianAddress(next) ? next : { ...next, state: '', postalCode: '' };
+    });
+    setChecked((prev) => new Set([...prev].filter((name) => name !== 'state' && name !== 'postalCode')));
+  }
+
+  function showProblems(names: TextField[]) {
+    setChecked((prev) => new Set([...prev, ...names]));
   }
 
   function jumpToStep(stepNum: number) {
@@ -134,21 +240,16 @@ export function RegisterPage() {
     }
   }
 
-  async function saveDraft(): Promise<void> {
+  async function startDraft(): Promise<void> {
     setError(null);
     setNotice(null);
     setBusy(true);
     try {
-      if (!session) {
-        const res = await onboardingApi.createDraft(fields);
-        const next = { applicationId: res.applicationId, resumeToken: res.resumeToken };
-        saveResumeSession(next);
-        setSession(next);
-        setNotice('Registration draft saved. You can safely close this page.');
-      } else {
-        await onboardingApi.updateDraft(session.applicationId, session.resumeToken, fields);
-        setNotice('Draft updated.');
-      }
+      const res = await onboardingApi.createDraft(normaliseFields(fields));
+      const next = { applicationId: res.applicationId, resumeToken: res.resumeToken };
+      saveResumeSession(next);
+      setSession(next);
+      setNotice('Registration draft saved. You can close this page and continue later in this browser.');
     } catch (err) {
       setError(extractError(err));
     } finally {
@@ -159,15 +260,22 @@ export function RegisterPage() {
   async function goNext(): Promise<void> {
     setError(null);
     setNotice(null);
+    const stepFields = STEPS[currentStep - 1].fields;
+    const firstProblem = stepFields.find((field) => problemWith(field, fields));
+    if (firstProblem) {
+      showProblems(stepFields.map((field) => field.name));
+      document.getElementById(firstProblem.name)?.focus();
+      return;
+    }
     setBusy(true);
     try {
       if (!session) {
-        const res = await onboardingApi.createDraft(fields);
+        const res = await onboardingApi.createDraft(normaliseFields(fields));
         const next = { applicationId: res.applicationId, resumeToken: res.resumeToken };
         saveResumeSession(next);
         setSession(next);
       } else {
-        await onboardingApi.updateDraft(session.applicationId, session.resumeToken, fields);
+        await onboardingApi.updateDraft(session.applicationId, session.resumeToken, normaliseFields(fields));
       }
       setCurrentStep((prev) => Math.min(prev + 1, 4));
     } catch (err) {
@@ -181,11 +289,22 @@ export function RegisterPage() {
     setCurrentStep((prev) => Math.max(prev - 1, 1));
   }
 
+  // Submitting is only possible once every field is filled in correctly and a document is uploaded.
+  const problemFields = STEPS.flatMap((s) => s.fields).filter((field) => problemWith(field, fields));
+  const submitBlocker =
+    problemFields.length > 0
+      ? `Fill in or correct ${problemFields.map((f) => f.label).join(', ')} to submit.`
+      : documents.length === 0
+        ? 'Upload at least one document to submit.'
+        : null;
+
   async function submit(): Promise<void> {
-    if (!session) return;
+    if (!session || submitBlocker) return;
     setError(null);
     setBusy(true);
     try {
+      // Edits are otherwise only saved by "Next Step", which the step list can skip past.
+      await onboardingApi.updateDraft(session.applicationId, session.resumeToken, normaliseFields(fields));
       await onboardingApi.submitApplication(session.applicationId, session.resumeToken);
       navigate('/onboarding/status');
     } catch (err) {
@@ -221,332 +340,373 @@ export function RegisterPage() {
     }
   }
 
-  return (
-    <div className="flex min-h-screen bg-slate-50 dark:bg-slate-900 font-sans antialiased text-slate-600 dark:text-slate-200 relative transition-colors duration-300">
-      {/* Floating Theme Toggle */}
-      <div className="absolute top-4 right-4 z-20">
-        <ThemeToggle />
+  const panel = (
+    <>
+      {/* Form stepper timeline */}
+      <div className={panelCardClass}>
+        <h2 className="text-2xl font-medium">Partner Onboarding</h2>
+        <p className="mt-1 text-base text-[#151515]/70">
+          Follow our simple, completely secure step-by-step registration workspace.
+        </p>
+
+        <div className="mt-5 space-y-4">
+          {STEPS.map((step) => {
+            const isCompleted = step.num < currentStep;
+            const isActive = step.num === currentStep;
+            return (
+              <button
+                key={step.num}
+                type="button"
+                disabled={!isCompleted && !isActive && !session}
+                onClick={() => jumpToStep(step.num)}
+                className="group flex w-full items-start gap-3 text-left outline-none disabled:cursor-not-allowed"
+              >
+                <span
+                  className={`mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-sm transition-colors ${
+                    isCompleted
+                      ? 'border-[#151515] bg-[#151515] text-[#eef36b]'
+                      : isActive
+                        ? 'border-[#151515] text-[#151515] ring-4 ring-black/10'
+                        : 'border-black/30 text-[#151515]/60'
+                  }`}
+                >
+                  {isCompleted ? <PiCheckLight className="h-3.5 w-3.5" /> : step.num}
+                </span>
+                <span>
+                  <span
+                    className={`block text-base transition-colors ${
+                      isActive || isCompleted ? 'text-[#151515]' : 'text-[#151515]/60'
+                    } ${isCompleted ? 'group-hover:underline group-hover:underline-offset-2' : ''}`}
+                  >
+                    {step.title}
+                  </span>
+                  <span className="block text-sm text-[#151515]/60">{STEP_HINTS[step.num]}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Left panel - Brand Timeline Indicator & Resume Box (Sticky on Large Screens) */}
-      <div className="relative hidden w-5/12 flex-col justify-between overflow-hidden bg-gradient-to-br from-indigo-50 via-slate-100 to-indigo-100/50 dark:from-indigo-950 dark:via-slate-950 dark:to-indigo-950 p-8 lg:flex border-r border-slate-200/50 dark:border-slate-900">
-        {/* Glow Decorators */}
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_30%_30%,rgba(99,102,241,0.06),rgba(0,0,0,0))]" />
-        <div className="absolute -left-20 -top-20 h-80 w-80 rounded-full bg-indigo-500/5 dark:bg-indigo-500/10 blur-[80px]" />
-        <div className="absolute -bottom-40 -right-20 h-96 w-96 rounded-full bg-violet-600/5 dark:bg-violet-600/10 blur-[100px]" />
+      <p className="px-1 text-sm text-[#151515]/60">&copy; {new Date().getFullYear()} Parakkat Resorts. Safe & Verified.</p>
+    </>
+  );
 
-        {/* Logo */}
-        <div className="relative z-10 flex items-center gap-3">
-          <Link to="/login" className="flex items-center gap-3 group">
-            <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 shadow-lg shadow-indigo-500/30 group-hover:scale-105 transition-transform">
-              <svg className="h-5 w-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2.5}>
-                <path strokeLinecap="round" strokeLinejoin="round" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-              </svg>
-            </div>
-            <span className="text-xl font-bold tracking-tight text-slate-900 dark:text-white group-hover:text-indigo-600 dark:group-hover:text-indigo-200 transition-colors">
-              Parakkat B2B
-            </span>
+  return (
+    <AuthShell
+      panelLabel="Partner onboarding progress"
+      panel={panel}
+      align="start"
+      notch={
+        <>
+          <button
+            type="button"
+            onClick={goBack}
+            disabled={busy || currentStep === 1}
+            aria-label="Previous step"
+            className={`${secondaryButtonClass} w-12 !px-0`}
+          >
+            <PiArrowLeftLight className="h-4 w-4" />
+          </button>
+          <button
+            type="button"
+            onClick={goNext}
+            disabled={busy || currentStep === STEPS.length}
+            aria-label="Next step"
+            className={`${secondaryButtonClass} w-12 !px-0`}
+          >
+            <PiArrowRightLight className="h-4 w-4" />
+          </button>
+        </>
+      }
+    >
+      <div className="w-full max-w-xl animate-fade-up lg:mx-auto">
+        {/* Top form navigation */}
+        <div className="flex items-center justify-between gap-4 border-b border-[#e2e8f0] pb-4 dark:border-[#1e293b]">
+          <span className={`text-sm font-semibold uppercase tracking-widest ${mutedTextClass}`}>
+            Step {currentStep} of 4
+          </span>
+          <Link to="/login" className={`text-sm font-semibold ${linkClass}`}>
+            ← Already a partner? Sign in
           </Link>
         </div>
 
-        {/* Form Stepper timeline */}
-        <div className="relative z-10 my-auto max-w-xs space-y-6 animate-fade-in">
-          <div className="space-y-2">
-            <h2 className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">Partner Onboarding</h2>
-            <p className="text-slate-500 dark:text-slate-400 text-sm">
-              Follow our simple, completely secure step-by-step registration workspace.
-            </p>
-          </div>
+        {/* Form header */}
+        <h1 className="mt-6 text-3xl font-bold text-[#0f172a] dark:text-white">{STEPS[currentStep - 1].title}</h1>
+        <p className={`mt-1 text-base ${mutedTextClass}`}>
+          Please provide precise information. Your details are saved each time you go to the next step.
+        </p>
 
-          <div className="space-y-6 pl-4 border-l border-slate-200 dark:border-slate-800">
-            {STEPS.map((step) => {
-              const isCompleted = step.num < currentStep;
-              const isActive = step.num === currentStep;
-              return (
-                <button
-                  key={step.num}
-                  disabled={!isCompleted && !isActive && !session}
-                  onClick={() => jumpToStep(step.num)}
-                  className="relative block text-left w-full outline-none focus:outline-none disabled:cursor-not-allowed group"
-                >
-                  <div className={`absolute -left-[25px] top-1.5 flex h-4.5 w-4.5 items-center justify-center rounded-full border transition-all ${
-                    isCompleted 
-                      ? 'border-emerald-500 bg-emerald-500 text-white' 
-                      : isActive 
-                        ? 'border-indigo-500 bg-white dark:bg-slate-950 text-indigo-600 dark:text-indigo-400 ring-4 ring-indigo-500/10 dark:ring-indigo-500/10' 
-                        : 'border-slate-300 bg-white text-slate-400 dark:border-slate-800 dark:bg-slate-950 dark:text-slate-600'
-                  }`}>
-                    {isCompleted ? (
-                      <svg className="h-3 w-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={3}>
-                        <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-                      </svg>
-                    ) : (
-                      <span className="text-[9px] font-bold">{step.num}</span>
-                    )}
-                  </div>
-                  <h4 className={`text-sm font-semibold transition-colors ${
-                    isActive ? 'text-indigo-600 dark:text-indigo-400' : isCompleted ? 'text-slate-700 dark:text-slate-300 group-hover:text-indigo-600 dark:group-hover:text-indigo-300' : 'text-slate-400 dark:text-slate-500'
-                  }`}>
-                    {step.title}
-                  </h4>
-                  <p className="text-xs text-slate-500 dark:text-slate-505 mt-0.5">
-                    {step.num === 1 && "Select path & identity IDs"}
-                    {step.num === 2 && "Enter contacts & business address"}
-                    {step.num === 3 && "Setup representative & bank keys"}
-                    {step.num === 4 && "Provide KYC documents & submit"}
-                  </p>
-                </button>
-              );
-            })}
-          </div>
+        <AlertMessage message={error} onClose={() => setError(null)} />
 
-          {/* Resume Token Box */}
-          {session && (
-            <div className="rounded-xl border border-indigo-500/10 bg-indigo-500/5 dark:border-indigo-500/20 dark:bg-indigo-500/5 p-4 backdrop-blur-sm space-y-3 animate-fade-in">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">Resume Draft Active</span>
-                <span className="h-2 w-2 rounded-full bg-green-400 animate-pulse" />
-              </div>
-              <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed">
-                Use this token to resume your application later from the resume portal.
-              </p>
-              <div className="flex items-center gap-2 rounded-lg bg-white border border-slate-200 dark:bg-slate-900 dark:border-slate-800 p-2">
-                <span className="font-mono text-xs text-indigo-600 dark:text-indigo-300 select-all truncate flex-1">{session.resumeToken}</span>
-                <button
-                  onClick={copyToken}
-                  className="rounded bg-indigo-600 px-2 py-1 text-[10px] font-bold text-white transition-colors hover:bg-indigo-500"
-                >
-                  {copied ? 'Copied' : 'Copy'}
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
+        <AlertMessage type="success" message={notice} onClose={() => setNotice(null)} />
 
-        <div className="relative z-10 text-xs text-slate-400 dark:text-slate-500">
-          &copy; {new Date().getFullYear()} Parakkat Resorts. Safe & Verified.
-        </div>
-      </div>
-
-      {/* Right panel - Scrollable registration workspace */}
-      <div className="flex w-full flex-col bg-white dark:bg-slate-950 p-4 sm:p-8 lg:w-7/12 overflow-y-auto max-h-screen">
-        <div className="mx-auto w-full max-w-lg space-y-6 animate-fade-up">
-          {/* Top Form Navigation */}
-          <div className="flex justify-between items-center border-b border-slate-100 dark:border-slate-900 pb-4">
-            <span className="text-xs text-slate-500 dark:text-slate-500 uppercase tracking-widest font-semibold">Step {currentStep} of 4</span>
-            <Link to="/login" className="text-xs text-indigo-600 hover:text-indigo-700 dark:text-indigo-400 dark:hover:text-indigo-300 font-semibold hover:underline">
-              ← Already a partner? Sign in
-            </Link>
-          </div>
-
-          {/* Form Header */}
-          <div className="space-y-1">
-            <h1 className="text-3xl font-extrabold tracking-tight text-slate-900 dark:text-white">{STEPS[currentStep - 1].title}</h1>
-            <p className="text-sm text-slate-500 dark:text-slate-400">Please provide precise information. Field state is saved automatically.</p>
-          </div>
-
-          {error && (
-            <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/20 dark:text-red-400 animate-fade-in">
-              <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
-              </svg>
-              <span>{error}</span>
-            </div>
-          )}
-
-          {notice && (
-            <div className="flex items-center gap-2 rounded-xl border border-green-200 bg-green-50 px-4 py-3 text-sm text-green-700 dark:border-green-900/40 dark:bg-green-950/20 dark:text-green-400 animate-fade-in">
-              <svg className="h-4 w-4 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-              </svg>
-              <span>{notice}</span>
-            </div>
-          )}
-
-          <div className="space-y-6">
-            {/* Step 1 Specific: Mode Selector */}
-            {currentStep === 1 && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800 dark:bg-slate-900/20 p-4 animate-fade-in">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 block mb-2.5">
-                  Partner Mode
+        <div className="mt-6 space-y-6">
+          {/* Step 1: partner mode */}
+          {currentStep === 1 && (
+            <div className={`${sectionClass} animate-fade-in`}>
+              <span className={`mb-3 block ${sectionHeadingClass} !text-[#64748b] dark:!text-[#94a3b8]`}>Partner Mode</span>
+              <label className="flex cursor-pointer select-none items-start gap-3">
+                <input
+                  type="checkbox"
+                  checked={!!fields.isIndependent}
+                  disabled={busy}
+                  onChange={(e) => {
+                    const independent = e.target.checked;
+                    setFields((prev) => withPartnerType(prev, independent));
+                    // Keep the link in step, so reloading the page doesn't undo the choice.
+                    window.history.replaceState(null, '', `?type=${independent ? 'independent' : 'agency'}`);
+                  }}
+                  className="mt-0.5 h-4 w-4 shrink-0 accent-[#151515] disabled:opacity-50"
+                />
+                <span>
+                  <span className="block text-base font-medium text-[#0f172a] dark:text-white">
+                    Register as Independent Agent
+                    <FieldMark optional />
+                  </span>
+                  <span className={`mt-0.5 block text-sm ${mutedTextClass}`}>
+                    Bypasses GST certificate verification. Verification is run solely on PAN & Aadhaar KYC.
+                  </span>
                 </span>
-                <label className="flex items-center gap-3 text-sm text-slate-700 dark:text-slate-200 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={!!fields.isIndependent}
-                    disabled={!!session}
-                    onChange={(e) => {
-                      const checked = e.target.checked;
-                      update('isIndependent', checked);
-                      if (checked) {
-                        update('gstin', '');
-                        update('repDesignation', 'Independent Agent');
-                      } else {
-                        update('repDesignation', '');
-                      }
-                    }}
-                    className="rounded border-slate-300 dark:border-slate-800 text-indigo-600 bg-white dark:bg-slate-950 focus:ring-indigo-500 focus:ring-offset-white dark:focus:ring-offset-slate-950 h-4.5 w-4.5 disabled:opacity-50"
-                  />
-                  <div>
-                    <span className="font-semibold text-slate-900 dark:text-white">Register as Independent Agent</span>
-                    <p className="text-xs text-slate-500 dark:text-slate-505 mt-0.5">Bypasses GST certificate verification. Verification is run solely on PAN & Aadhaar KYC.</p>
-                  </div>
-                </label>
-              </div>
-            )}
+              </label>
+            </div>
+          )}
 
-            {/* Render form fields of the current step */}
-            {currentStep < 4 && (
-              <div className="rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800/80 dark:bg-slate-900/40 p-4 space-y-3 animate-fade-in">
-                <h3 className="text-sm font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                  {STEPS[currentStep - 1].title}
-                </h3>
-                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                  {STEPS[currentStep - 1].fields.map((field) => {
-                    if (field.name === 'gstin' && fields.isIndependent) {
-                      return null;
-                    }
-                    return (
-                      <label key={field.name} className="block text-sm space-y-1.5 animate-fade-in">
-                        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                          {field.label}
-                          {field.optional && <span className="text-slate-400 dark:text-slate-505"> (optional)</span>}
-                        </span>
-                        <input
-                          type={field.type ?? 'text'}
-                          value={(fields[field.name] as string) ?? ''}
-                          placeholder={field.placeholder}
-                          disabled={field.name === 'repDesignation' && !!fields.isIndependent}
-                          onChange={(e) => update(field.name, e.target.value)}
-                          className="w-full rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950 py-2 px-3 text-sm text-slate-900 dark:text-white placeholder-slate-400 dark:placeholder-slate-600 outline-none transition-all focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 disabled:bg-slate-100 dark:disabled:bg-slate-900 disabled:text-slate-400 dark:disabled:text-slate-500 disabled:border-slate-200 dark:disabled:border-slate-900"
-                        />
+          {/* Fields of the current step */}
+          {currentStep < 4 && (
+            <div className={`${sectionClass} space-y-4 animate-fade-in`}>
+              <h3 className={sectionHeadingClass}>{STEPS[currentStep - 1].title}</h3>
+              <p className={`text-sm ${mutedTextClass}`}>
+                Fields marked <span className="text-red-600 dark:text-red-400">*</span> are mandatory; the rest are optional.
+              </p>
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {STEPS[currentStep - 1].fields.map((listed) => {
+                  const field = forCountry(listed, fields);
+                  if (field.name === 'gstin' && fields.isIndependent) {
+                    return null;
+                  }
+                  const problem = checked.has(field.name) ? problemWith(field, fields) : null;
+                  const value = fields[field.name] ?? '';
+                  const inputProps = {
+                    id: field.name,
+                    'aria-invalid': !!problem,
+                    'aria-describedby': problem ? `${field.name}-problem` : undefined,
+                    className: `${inputClass} ${problem ? '!border-red-500 dark:!border-red-400' : ''}`,
+                  };
+                  return (
+                    // The field in use sits above the ones after it, so an open country list isn't covered.
+                    <div key={field.name} className="space-y-1.5 animate-fade-in focus-within:relative focus-within:z-20">
+                      <label htmlFor={field.name} className={`block ${labelClass}`}>
+                        {field.label}
+                        <FieldMark optional={field.optional} />
                       </label>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            {/* Step 4: Documents Uploader */}
-            {currentStep === 4 && (
-              <div className="space-y-6 animate-fade-in">
-                {session ? (
-                  <div className="rounded-xl border border-slate-200 bg-slate-50 dark:border-slate-800/80 dark:bg-slate-900/40 p-4 space-y-3">
-                    <div className="space-y-1">
-                      <h3 className="text-sm font-semibold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-                        Onboarding Identity Documents
-                      </h3>
-                      <p className="text-xs text-slate-500 dark:text-slate-505">Provide high-resolution registration/address proof files.</p>
-                    </div>
-
-                    <form onSubmit={handleUpload} className="flex flex-wrap items-end gap-3 rounded-lg bg-white border border-slate-200 dark:bg-slate-950 dark:border-slate-900 p-4">
-                      <label className="text-sm space-y-1 flex-1 min-w-[150px]">
-                        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Document Type</span>
-                        <select name="docType" className="w-full rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 py-2 px-3 text-xs text-slate-900 dark:text-white placeholder-slate-500 outline-none focus:border-indigo-500">
-                          {DOC_TYPES.map((d) => (
-                            <option key={d.value} value={d.value}>
-                              {d.label}
-                            </option>
+                      {field.name === 'country' ? (
+                        <CountryPicker
+                          {...inputProps}
+                          label="Country"
+                          show="name"
+                          value={countryByName(value)}
+                          onChange={(country) => changeCountry(country.name)}
+                          onClose={() => showProblems(['country'])}
+                        />
+                      ) : field.name === 'businessContactPhone' || field.name === 'repMobile' ? (
+                        <PhoneInput
+                          {...inputProps}
+                          value={value}
+                          onChange={(phone) => update(field.name, phone)}
+                          onBlur={() => value && showProblems([field.name])}
+                        />
+                      ) : field.name === 'state' && isIndianAddress(fields) ? (
+                        <select
+                          {...inputProps}
+                          value={INDIAN_STATES.includes(value) ? value : ''}
+                          onChange={(e) => update('state', e.target.value)}
+                          onBlur={() => showProblems(['state'])}
+                        >
+                          <option value="">Select state</option>
+                          {INDIAN_STATES.map((state) => (
+                            <option key={state}>{state}</option>
                           ))}
                         </select>
-                      </label>
-                      <label className="text-sm space-y-1 flex-1 min-w-[200px]">
-                        <span className="text-xs font-medium text-slate-500 dark:text-slate-400">Select File</span>
-                        <input name="file" type="file" required accept=".pdf,.jpg,.jpeg,.png" className="w-full text-xs text-slate-500 dark:text-slate-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-md file:border file:border-slate-200 dark:file:border-0 file:text-xs file:font-semibold file:bg-indigo-50 dark:file:bg-indigo-600/10 file:text-indigo-600 dark:file:text-indigo-400 hover:file:bg-indigo-100 dark:hover:file:bg-indigo-600/20" />
-                      </label>
-                      <button
-                        type="submit"
-                        disabled={busy}
-                        className="rounded-lg bg-indigo-600 hover:bg-indigo-500 px-4 py-2 text-xs font-bold text-white disabled:opacity-50 active:scale-[0.97]"
-                      >
-                        Upload
-                      </button>
-                    </form>
-
-                    {/* Uploaded Documents List */}
-                    <div className="space-y-2">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-500 block">Uploaded Files</span>
-                      <ul className="space-y-1.5 text-xs text-slate-600 dark:text-slate-400">
-                        {documents.map((doc) => (
-                          <li key={doc.id} className="flex justify-between items-center rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-950 px-3.5 py-2.5">
-                            <div className="flex items-center gap-2">
-                              <svg className="h-4 w-4 text-slate-400 dark:text-slate-500" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
-                                <path strokeLinecap="round" strokeLinejoin="round" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                              </svg>
-                              <span className="text-slate-800 dark:text-slate-200 truncate max-w-[200px]">{doc.fileName}</span>
-                            </div>
-                            <span className="rounded bg-slate-50 border border-slate-200 dark:bg-slate-900 dark:border-slate-800 px-2 py-0.5 text-[9px] font-bold text-slate-500 uppercase tracking-wider">{doc.docType}</span>
-                          </li>
-                        ))}
-                        {documents.length === 0 && <li className="text-slate-500 dark:text-slate-600 italic py-2 text-center bg-slate-50 dark:bg-slate-950/20 border border-dashed border-slate-200 dark:border-slate-800 rounded-lg">No documents uploaded yet.</li>}
-                      </ul>
+                      ) : (
+                        <input
+                          {...inputProps}
+                          type={field.type ?? 'text'}
+                          inputMode={field.digits ? 'numeric' : undefined}
+                          value={value}
+                          placeholder={field.placeholder}
+                          disabled={field.name === 'repDesignation' && !!fields.isIndependent}
+                          onChange={(e) => typeInto(field.name, e.currentTarget)}
+                          onBlur={() => {
+                            update(field.name, normaliseField(field.name, fields));
+                            // Just passing through an empty field isn't a mistake yet.
+                            if (value.trim()) showProblems([field.name]);
+                          }}
+                        />
+                      )}
+                      {problem && (
+                        <p id={`${field.name}-problem`} className="text-sm text-red-600 dark:text-red-400">
+                          {problem}
+                        </p>
+                      )}
                     </div>
-                  </div>
-                ) : (
-                  <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/10 p-8 text-center space-y-3">
-                    <p className="text-sm text-slate-500 dark:text-slate-400">You must initialize your draft registration before uploading files.</p>
-                    <button onClick={saveDraft} className="rounded-xl bg-indigo-600 hover:bg-indigo-500 px-4 py-2.5 text-xs font-bold text-white transition-colors">Initialize Registration Draft</button>
-                  </div>
-                )}
-              </div>
-            )}
-
-            {/* Stepper Wizard Navigation Controls */}
-            <div className="flex justify-between items-center pt-4 border-t border-slate-100 dark:border-slate-900 mt-6">
-              <div>
-                {currentStep > 1 && (
-                  <button
-                    type="button"
-                    onClick={goBack}
-                    disabled={busy}
-                    className="rounded-xl bg-slate-100 border border-slate-200 hover:bg-slate-200 text-slate-700 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-300 dark:hover:bg-slate-800 px-5 py-2.5 text-xs font-bold transition-all disabled:opacity-50"
-                  >
-                    ← Previous
-                  </button>
-                )}
-              </div>
-              
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={saveDraft}
-                  disabled={busy}
-                  className="rounded-xl bg-slate-100 border border-slate-200 hover:bg-slate-200 text-slate-700 dark:bg-slate-900 dark:border-slate-800 dark:text-slate-400 dark:hover:bg-slate-800 px-5 py-2.5 text-xs font-bold transition-all disabled:opacity-50"
-                >
-                  Save Draft
-                </button>
-                
-                {currentStep < 4 ? (
-                  <button
-                    type="button"
-                    onClick={goNext}
-                    disabled={busy}
-                    className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-2.5 text-xs font-bold text-white shadow-lg shadow-indigo-500/10 hover:from-indigo-500 hover:to-violet-500 transition-all disabled:opacity-50 active:scale-[0.98]"
-                  >
-                    {busy ? 'Saving...' : 'Next Step →'}
-                  </button>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={submit}
-                    disabled={busy || !session}
-                    className="rounded-xl bg-gradient-to-r from-indigo-600 to-violet-600 px-6 py-2.5 text-xs font-bold text-white shadow-lg shadow-indigo-500/10 hover:from-indigo-500 hover:to-violet-500 transition-all disabled:opacity-50 active:scale-[0.98]"
-                  >
-                    {busy ? 'Submitting...' : 'Submit Verification'}
-                  </button>
-                )}
+                  );
+                })}
               </div>
             </div>
+          )}
+
+          {/* Step 4: documents uploader */}
+          {currentStep === 4 && (
+            <div className="space-y-6 animate-fade-in">
+              {session ? (
+                <div className={`${sectionClass} space-y-4`}>
+                  <div className="space-y-1">
+                    <h3 className={sectionHeadingClass}>Onboarding Identity Documents</h3>
+                    <p className={`text-sm ${mutedTextClass}`}>Provide high-resolution registration/address proof files.</p>
+                  </div>
+
+                  <form
+                    onSubmit={handleUpload}
+                    className="grid gap-4 rounded-xl border border-[#e2e8f0] p-4 dark:border-[#1e293b] sm:grid-cols-[1fr_1fr_auto] sm:items-end"
+                  >
+                    <label className="block space-y-1.5">
+                      <span className={labelClass}>
+                        Document Type
+                        <FieldMark />
+                      </span>
+                      <select name="docType" className={inputClass}>
+                        {DOC_TYPES.map((d) => (
+                          <option key={d.value} value={d.value}>
+                            {d.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label className="block space-y-1.5">
+                      <span className={labelClass}>
+                        Select File
+                        <FieldMark />
+                      </span>
+                      <input
+                        name="file"
+                        type="file"
+                        required
+                        accept=".pdf,.jpg,.jpeg,.png"
+                        className="block h-11 w-full text-sm text-[#64748b] file:mr-3 file:h-11 file:cursor-pointer file:rounded-xl file:border file:border-solid file:border-[#cbd5e1] file:bg-[#fff] file:px-3 file:text-sm file:font-medium file:text-[#1e293b] hover:file:bg-[#f1f5f9] dark:text-[#94a3b8] dark:file:border-[#475569] dark:file:bg-[#1e293b] dark:file:text-[#f8fafc] dark:hover:file:bg-[#334155]"
+                      />
+                    </label>
+                    <button type="submit" disabled={busy} className={primaryButtonClass}>
+                      Upload
+                    </button>
+                  </form>
+
+                  {/* Uploaded documents list */}
+                  <div className="space-y-2">
+                    <span className={`block ${sectionHeadingClass} !text-[#64748b] dark:!text-[#94a3b8]`}>Uploaded Files</span>
+                    <ul className="space-y-2 text-base">
+                      {documents.map((doc) => (
+                        <li
+                          key={doc.id}
+                          className="flex items-center justify-between gap-3 rounded-xl border border-[#e2e8f0] px-3.5 py-3 dark:border-[#1e293b]"
+                        >
+                          <span className="flex min-w-0 items-center gap-2.5">
+                            <PiFileTextLight className="h-4 w-4 shrink-0 text-[#64748b] dark:text-[#94a3b8]" />
+                            <span className="max-w-[200px] truncate text-[#1e293b] dark:text-[#e2e8f0]">{doc.fileName}</span>
+                          </span>
+                          <span className={`shrink-0 text-xs font-semibold uppercase tracking-wider ${mutedTextClass}`}>
+                            {doc.docType}
+                          </span>
+                        </li>
+                      ))}
+                      {documents.length === 0 && (
+                        <li
+                          className={`rounded-xl border border-dashed border-[#e2e8f0] py-3 text-center text-base dark:border-[#1e293b] ${mutedTextClass}`}
+                        >
+                          No documents uploaded yet.
+                        </li>
+                      )}
+                    </ul>
+                  </div>
+                </div>
+              ) : (
+                <div className={`${sectionClass} space-y-4 p-8 text-center`}>
+                  <p className={`text-base ${mutedTextClass}`}>
+                    You must initialize your draft registration before uploading files.
+                  </p>
+                  <button type="button" onClick={startDraft} disabled={busy} className={`${primaryButtonClass} mx-auto`}>
+                    Initialize Registration Draft
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Stepper wizard navigation controls */}
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#e2e8f0] pt-6 dark:border-[#1e293b]">
+            <div>
+              {currentStep > 1 && (
+                <button type="button" onClick={goBack} disabled={busy} className={secondaryButtonClass}>
+                  ← Previous
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-3">
+              {currentStep < 4 ? (
+                <button type="button" onClick={goNext} disabled={busy} className={primaryButtonClass}>
+                  {busy && <Spinner />}
+                  {busy ? 'Saving...' : 'Next Step →'}
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={submit}
+                  disabled={busy || !session || !!submitBlocker}
+                  title={submitBlocker ?? undefined}
+                  className={`${primaryButtonClass} disabled:cursor-not-allowed disabled:opacity-40`}
+                >
+                  {busy && <Spinner />}
+                  {busy ? 'Submitting...' : 'Submit Verification'}
+                </button>
+              )}
+            </div>
           </div>
+
+          {currentStep === 4 && submitBlocker && (
+            <p role="status" className="mt-3 rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-800 dark:border-amber-900/40 dark:bg-amber-950/20 dark:text-amber-400">
+              {submitBlocker}{' '}
+              {problemFields.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    showProblems(problemFields.map((f) => f.name));
+                    setCurrentStep(STEPS.find((s) => s.fields.includes(problemFields[0]))?.num ?? 1);
+                  }}
+                  className="font-medium underline"
+                >
+                  Go to {problemFields[0].label}
+                </button>
+              )}
+            </p>
+          )}
         </div>
       </div>
-    </div>
+    </AuthShell>
   );
 }
 
 function extractError(err: unknown): string {
-  return (
-    (err as { response?: { data?: { message?: string } } }).response?.data?.message ??
-    'Something went wrong'
-  );
+  const data = (err as {
+    response?: { data?: { message?: string; details?: { fieldErrors?: Record<string, string[] | undefined> } } };
+  }).response?.data;
+  // Name the fields that failed instead of a bare "Validation failed".
+  const fieldErrors = data?.details?.fieldErrors;
+  if (fieldErrors) {
+    const problems = Object.values(fieldErrors)
+      .map((messages) => messages?.[0])
+      .filter((message): message is string => Boolean(message));
+    if (problems.length > 0) return `Please check: ${problems.join(', ')}`;
+  }
+  return data?.message ?? 'Something went wrong';
 }

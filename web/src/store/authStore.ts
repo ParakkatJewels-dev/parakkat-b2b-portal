@@ -1,6 +1,7 @@
 import { create } from 'zustand';
 import type { AuthUser } from '../types/auth';
 import { clearNavigationState } from '../lib/router';
+import { getSessionSlot } from './sessionSlot';
 
 interface AuthState {
   // Access token lives in memory only — never localStorage/sessionStorage,
@@ -15,19 +16,21 @@ interface AuthState {
 
 // Non-sensitive hint (not a token) so the app only attempts a silent refresh
 // when the user has logged in before — avoids a spurious 401 on the login page.
+// Kept per sign-in slot, so signing out in one tab doesn't make another tab skip its refresh.
 export const SESSION_HINT_KEY = 'had_session';
-export const hasSessionHint = () => localStorage.getItem(SESSION_HINT_KEY) === '1';
+const hintKey = () => `${SESSION_HINT_KEY}_${getSessionSlot()}`;
+export const hasSessionHint = () => localStorage.getItem(hintKey()) === '1';
 
 export const useAuthStore = create<AuthState>((set) => ({
   accessToken: null,
   user: null,
   setSession: (accessToken, user) => {
-    localStorage.setItem(SESSION_HINT_KEY, '1');
+    localStorage.setItem(hintKey(), '1');
     set({ accessToken, user });
   },
   setAccessToken: (accessToken) => set({ accessToken }),
   clearSession: () => {
-    localStorage.removeItem(SESSION_HINT_KEY);
+    localStorage.removeItem(hintKey());
     clearNavigationState(); // e.g. a pending MFA token carried to /mfa/*
     set({ accessToken: null, user: null });
   },

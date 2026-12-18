@@ -1,27 +1,53 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Link } from '../lib/router';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '../components/layout/AppShell';
 import { Badge, Button, DataTable, Modal, PageHeader, SearchInput, Stat, Tabs, type Column } from '../components/ui/kit';
 import { CountUp } from '../components/ui/CountUp';
-import { SkeletonRows } from '../components/ui/Skeleton';
 import * as bookingApi from '../api/booking.api';
+import type { BookingRow } from '../api/booking.api';
+import { useDebounced, usePage } from '../hooks/usePage';
 import * as documentsApi from '../api/documents.api';
 import type { Booking } from '../types/booking';
 import { CATEGORY_TONE, STATE_TONE, bookingCategory, canCancel, canPay, money, stateLabel, type Category } from './bookingView';
+import { formatDate } from './format';
+import { AlertMessage } from '../components/ui/AlertMessage';
 
 const TABS: (Category | 'All')[] = ['All', 'Upcoming', 'Pending', 'Completed', 'Cancelled'];
 const lift = 'transition duration-200 hover:-translate-y-0.5 hover:shadow-md';
 
 /** Real-data booking management, shared by the agent and agency portals
  *  (the list is agency-scoped on the backend, so both see their agency's bookings). */
+/** "23 Nov → 24 Nov 2026" (stay dates are calendar days; read as UTC so no timezone shifts them). */
+function stayRange(checkIn: string, checkOut: string): string {
+  const fmt = (iso: string, withYear: boolean) =>
+    new Date(iso.slice(0, 10) + 'T00:00:00Z').toLocaleDateString('en-IN', {
+      day: 'numeric',
+      month: 'short',
+      ...(withYear ? { year: 'numeric' } : {}),
+      timeZone: 'UTC',
+    });
+  if (checkIn.slice(0, 10) === checkOut.slice(0, 10)) return fmt(checkIn, true);
+  const sameYear = checkIn.slice(0, 4) === checkOut.slice(0, 4);
+  return `${fmt(checkIn, !sameYear)} → ${fmt(checkOut, true)}`;
+}
+
 export function BookingsManager({ title, subtitle }: { title: string; subtitle: string }) {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ['bookings'], queryFn: bookingApi.listBookings });
-  const bookings = useMemo(() => data?.items ?? [], [data]);
-
   const [tab, setTab] = useState<Category | 'All'>('All');
   const [q, setQ] = useState('');
+  const search = useDebounced(q.trim());
+  const [page, setPage] = usePage(`${tab} ${search}`);
+  const query: bookingApi.BookingListQuery = {
+    page,
+    search: search || undefined,
+    category: tab === 'All' ? undefined : (tab.toLowerCase() as Lowercase<Category>),
+  };
+  const { data, isLoading, isError, isPlaceholderData, refetch } = useQuery({
+    queryKey: ['bookings', 'mine', query],
+    queryFn: () => bookingApi.listBookings(query),
+    placeholderData: keepPreviousData,
+  });
   const [selected, setSelected] = useState<Booking | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,26 +65,17 @@ export function BookingsManager({ title, subtitle }: { title: string; subtitle: 
   });
   const busy = cancelM.isPending || payM.isPending;
 
-  const withCat = useMemo(() => bookings.map((b) => ({ b, cat: bookingCategory(b) })), [bookings]);
-  const count = (c: Category) => withCat.filter((x) => x.cat === c).length;
+  const count = (c: Category) => data?.counts[c.toLowerCase() as Lowercase<Category>] ?? 0;
 
-  const rows = useMemo(
-    () =>
-      withCat
-        .filter((x) => tab === 'All' || x.cat === tab)
-        .filter((x) => [x.b.id, x.b.resortName, x.b.roomTypeName].some((f) => f.toLowerCase().includes(q.toLowerCase())))
-        .map((x) => x.b),
-    [withCat, tab, q],
-  );
-
-  const columns: Column<Booking>[] = [
+  const columns: Column<BookingRow>[] = [
     {
       header: 'Booking ID',
       className: 'font-mono text-xs font-medium text-slate-700',
       render: (b) => (
         <div className="flex items-center gap-1.5">
           <span>{b.id.slice(0, 8)}</span>
-          {b.groupId && <Badge tone="violet">group</Badge>}
+          {/* Every cart checkout gets a group id, even a single room; only flag real multi-room bookings. */}
+          {b.roomsInGroup > 1 && <Badge tone="violet">{b.roomsInGroup} rooms</Badge>}
         </div>
       ),
     },
@@ -71,7 +88,29 @@ export function BookingsManager({ title, subtitle }: { title: string; subtitle: 
         </div>
       ),
     },
-    { header: 'Stay', render: (b) => <span className="text-slate-500">{b.checkIn.slice(0, 10)} → {b.checkOut.slice(0, 10)}</span> },
+    {
+      header: 'Guest',
+      render: (b) =>
+        b.leadGuestName ? (
+          <div>
+            <div className="font-medium text-slate-800">{b.leadGuestName}</div>
+            {b.leadGuestPhone && <div className="text-xs text-slate-400">{b.leadGuestPhone}</div>}
+          </div>
+        ) : (
+          <span className="text-xs text-slate-400">Not added</span>
+        ),
+    },
+    {
+      header: 'Stay',
+      render: (b) => (
+        <div className="whitespace-nowrap">
+          <div className="text-slate-800">{stayRange(b.checkIn, b.checkOut)}</div>
+          <div className="text-xs text-slate-400">
+            {b.nights === 0 ? 'Day use' : `${b.nights} night${b.nights === 1 ? '' : 's'}`}
+          </div>
+        </div>
+      ),
+    },
     { header: 'Guests', align: 'center', render: (b) => b.guests },
     { header: 'Amount', align: 'right', className: 'font-medium text-slate-800', render: (b) => money(b.agencyPrice) },
     { header: 'Status', render: (b) => <Badge tone={STATE_TONE[b.state]}>{stateLabel(b.state)}</Badge> },
@@ -92,7 +131,7 @@ export function BookingsManager({ title, subtitle }: { title: string; subtitle: 
     <AppShell>
       <PageHeader title={title} subtitle={subtitle} actions={<Link to="/book"><Button variant="primary">+ New Booking</Button></Link>} />
 
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
 
       <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Upcoming" value={<CountUp to={count('Upcoming')} />} tone="blue" className={lift} />
@@ -104,16 +143,20 @@ export function BookingsManager({ title, subtitle }: { title: string; subtitle: 
       <Tabs tabs={TABS.map((t) => ({ key: t, label: t }))} active={tab} onChange={(k) => setTab(k as Category | 'All')} />
 
       <div className="mb-3">
-        <SearchInput value={q} onChange={setQ} placeholder="Search by ID, resort, room…" />
+        <SearchInput value={q} onChange={setQ} placeholder="Search by ID, guest, resort, room…" />
       </div>
 
-      {isLoading ? (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <table className="w-full text-sm"><tbody><SkeletonRows rows={6} cols={7} /></tbody></table>
-        </div>
-      ) : (
-        <DataTable columns={columns} rows={rows} rowKey={(b) => b.id} empty="No bookings in this view." />
-      )}
+      <DataTable
+        columns={columns}
+        rows={data?.items ?? []}
+        rowKey={(b) => b.id}
+        empty="No bookings in this view."
+        loading={isLoading}
+        failed={isError}
+        onRetry={refetch}
+        stale={isPlaceholderData}
+        paging={{ page, pageSize: data?.pageSize ?? 20, total: data?.total ?? 0, onPage: setPage }}
+      />
 
       {selected && (
         <Modal
@@ -139,8 +182,8 @@ export function BookingsManager({ title, subtitle }: { title: string; subtitle: 
           <div className="grid grid-cols-2 gap-4 text-sm">
             <Detail label="Resort" value={selected.resortName} />
             <Detail label="Room type" value={selected.roomTypeName} />
-            <Detail label="Check-in" value={selected.checkIn.slice(0, 10)} />
-            <Detail label="Check-out" value={selected.checkOut.slice(0, 10)} />
+            <Detail label="Check-in" value={formatDate(selected.checkIn)} />
+            <Detail label="Check-out" value={formatDate(selected.checkOut)} />
             <Detail label="Guests" value={selected.guests} />
             <Detail label="Nights" value={selected.nights} />
             <Detail label="Amount (you pay)" value={money(selected.agencyPrice)} />

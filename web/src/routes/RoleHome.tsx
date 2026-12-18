@@ -1,10 +1,14 @@
 'use client';
 
+import dynamic from 'next/dynamic';
 import { Navigate } from '../lib/router';
+import { AppSkeleton } from '../components/layout/AppSkeleton';
 import { useAuth } from '../hooks/useAuth';
-import { AdminDashboard } from '../admin/AdminDashboard';
-import { AgencyDashboard } from '../agency/AgencyDashboard';
-import { AgentDashboard } from '../agent/AgentDashboard';
+
+// Each role downloads only its own dashboard.
+const AdminDashboard = dynamic(() => import('../admin/AdminDashboard').then((m) => m.AdminDashboard), { ssr: false, loading: AppSkeleton });
+const AgencyDashboard = dynamic(() => import('../agency/AgencyDashboard').then((m) => m.AgencyDashboard), { ssr: false, loading: AppSkeleton });
+const AgentDashboard = dynamic(() => import('../agent/AgentDashboard').then((m) => m.AgentDashboard), { ssr: false, loading: AppSkeleton });
 
 /** `/` — each role's own dashboard. */
 export function RoleHome() {

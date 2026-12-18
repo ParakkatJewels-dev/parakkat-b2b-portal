@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { pageQueryShape, searchQuery } from '../../utils/paging';
 
 export const listApplicationsQuerySchema = z.object({
   lifecycleState: z
@@ -13,8 +14,8 @@ export const listApplicationsQuerySchema = z.object({
       'SUSPENDED',
     ])
     .optional(),
-  page: z.coerce.number().int().positive().default(1),
-  pageSize: z.coerce.number().int().positive().max(100).default(20),
+  ...pageQueryShape,
+  search: searchQuery,
 });
 
 export type ListApplicationsQuery = z.infer<typeof listApplicationsQuerySchema>;

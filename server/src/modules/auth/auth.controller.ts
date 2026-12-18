@@ -10,6 +10,19 @@ import * as authService from './auth.service';
  */
 const REFRESH_COOKIE_NAME = 'refreshToken';
 
+/**
+ * Per-tab sign-ins. The web app sends a random tab id (X-Session-Slot, kept in the tab's
+ * sessionStorage); each slot gets its own refresh cookie, so an admin, an agency and an agent can
+ * be signed in side by side in one browser. The cookies stay httpOnly: the slot id is not a secret,
+ * it only picks which cookie to use. Requests without a slot use the plain cookie names.
+ */
+const SLOT_PATTERN = /^[a-z0-9]{8,32}$/;
+function slotSuffix(req: Request): string {
+  const slot = req.header('x-session-slot');
+  return slot && SLOT_PATTERN.test(slot) ? `_${slot}` : '';
+}
+const refreshCookie = (req: Request) => REFRESH_COOKIE_NAME + slotSuffix(req);
+
 function refreshCookieOptions() {
   return {
     httpOnly: true,
@@ -20,8 +33,8 @@ function refreshCookieOptions() {
   };
 }
 
-export function setSessionCookie(res: Response, session: IdentitySession): void {
-  res.cookie(REFRESH_COOKIE_NAME, session.refreshToken, refreshCookieOptions());
+export function setSessionCookie(req: Request, res: Response, session: IdentitySession): void {
+  res.cookie(refreshCookie(req), session.refreshToken, refreshCookieOptions());
 }
 
 /**
@@ -30,11 +43,12 @@ export function setSessionCookie(res: Response, session: IdentitySession): void 
  */
 const PENDING_COOKIE_NAME = 'mfaPendingRefreshToken';
 const PENDING_COOKIE_PATH = '/api/auth/mfa';
+const pendingCookie = (req: Request) => PENDING_COOKIE_NAME + slotSuffix(req);
 
-function setPendingSessionCookie(res: Response, session: IdentitySession): void {
+function setPendingSessionCookie(req: Request, res: Response, session: IdentitySession): void {
   // Tagged with its session id, so only the login that passes MFA can promote it (another login
   // started in the same browser would have replaced it).
-  res.cookie(PENDING_COOKIE_NAME, `${session.sessionId}.${session.refreshToken}`, {
+  res.cookie(pendingCookie(req), `${session.sessionId}.${session.refreshToken}`, {
     httpOnly: true,
     secure: env.NODE_ENV === 'production',
     sameSite: 'strict' as const,
@@ -56,12 +70,12 @@ export function completeMfaSession(
 ): void {
   let refreshToken = session?.refreshToken;
   if (!refreshToken && sessionId) {
-    const parked = String(req.cookies?.[PENDING_COOKIE_NAME] ?? '');
+    const parked = String(req.cookies?.[pendingCookie(req)] ?? '');
     const separator = parked.indexOf('.');
     if (separator > 0 && parked.slice(0, separator) === sessionId) refreshToken = parked.slice(separator + 1);
   }
-  if (refreshToken) res.cookie(REFRESH_COOKIE_NAME, refreshToken, refreshCookieOptions());
-  res.clearCookie(PENDING_COOKIE_NAME, { path: PENDING_COOKIE_PATH });
+  if (refreshToken) res.cookie(refreshCookie(req), refreshToken, refreshCookieOptions());
+  res.clearCookie(pendingCookie(req), { path: PENDING_COOKIE_PATH });
 }
 
 function requestMeta(req: Request) {
@@ -77,13 +91,13 @@ export async function login(req: Request, res: Response): Promise<void> {
   const result = await authService.login(req.body.email, req.body.password, requestMeta(req));
 
   if (result.status === 'ok') {
-    setSessionCookie(res, result.session);
-    res.clearCookie(PENDING_COOKIE_NAME, { path: PENDING_COOKIE_PATH });
+    setSessionCookie(req, res, result.session);
+    res.clearCookie(pendingCookie(req), { path: PENDING_COOKIE_PATH });
     res.status(200).json({ user: result.user, accessToken: result.session.accessToken });
     return;
   }
 
-  setPendingSessionCookie(res, result.session);
+  setPendingSessionCookie(req, res, result.session);
 
   // The pending token is the session's own access token; until the second factor is done it is
   // accepted only by the MFA routes.
@@ -106,18 +120,18 @@ export async function verifyMfa(req: Request, res: Response): Promise<void> {
 }
 
 export async function refresh(req: Request, res: Response): Promise<void> {
-  const rawToken = req.cookies?.[REFRESH_COOKIE_NAME];
+  const rawToken = req.cookies?.[refreshCookie(req)];
   if (!rawToken) {
     throw ApiError.unauthorized('No refresh token provided');
   }
   const session = await authService.refreshSession(rawToken);
-  setSessionCookie(res, session);
+  setSessionCookie(req, res, session);
   res.status(200).json({ accessToken: session.accessToken });
 }
 
 export async function logout(req: Request, res: Response): Promise<void> {
-  await authService.logout(bearer(req), req.cookies?.[REFRESH_COOKIE_NAME]);
-  res.clearCookie(REFRESH_COOKIE_NAME, { path: '/api/auth' });
+  await authService.logout(bearer(req), req.cookies?.[refreshCookie(req)]);
+  res.clearCookie(refreshCookie(req), { path: '/api/auth' });
   res.status(204).send();
 }
 

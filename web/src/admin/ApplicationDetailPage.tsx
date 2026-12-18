@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useParams } from '../lib/router';
+import { useParams } from '../lib/router';
 import { AppShell } from '../components/layout/AppShell';
 import { Skeleton, SkeletonForm } from '../components/ui/Skeleton';
 import * as adminApi from '../api/admin.api';
 import type { ApplicationDetail } from '../types/admin';
 import { formatPaymentTerms } from '../shared/format';
+import { AlertMessage } from '../components/ui/AlertMessage';
 
 function StatusPill({ status }: { status: string }) {
   const color =
@@ -70,15 +71,12 @@ export function ApplicationDetailPage() {
 
   return (
     <AppShell>
-      <Link to="/" className="text-sm text-slate-500 underline">
-        ← Back to queue
-      </Link>
       <div className="mt-2 flex items-center gap-3">
         <h1 className="text-lg font-semibold text-slate-900">{app.legalName ?? 'Application'}</h1>
         <StatusPill status={app.lifecycleState} />
       </div>
 
-      {error && <p className="mt-3 rounded bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Section title="Business">

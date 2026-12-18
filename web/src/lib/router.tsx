@@ -14,7 +14,7 @@ import {
   useRouter,
   useSearchParams as useNextSearchParams,
 } from 'next/navigation';
-import { useCallback, useEffect, useMemo, type AnchorHTMLAttributes, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useState, type AnchorHTMLAttributes, type ReactNode } from 'react';
 
 type To = string;
 
@@ -32,6 +32,17 @@ const navigationState = new Map<string, unknown>();
 /** Forget all carried navigation state — on sign-out, so nothing outlives the session. */
 export function clearNavigationState(): void {
   navigationState.clear();
+  visited.length = 0;
+}
+
+// Pages opened in this tab since the app loaded, oldest first, as full URLs. Moving within one page
+// (tabs, filters in the query) only updates its entry, so "back" always means the previous page.
+const visited: string[] = [];
+let movedThroughHistory = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('popstate', () => {
+    movedThroughHistory = true;
+  });
 }
 
 function rememberState(to: To, state: unknown): void {
@@ -59,6 +70,40 @@ export function useNavigate() {
     },
     [router],
   );
+}
+
+/**
+ * Goes to the page the user was on before this one. After a reload or a direct link there is none,
+ * so it goes to `fallback`; null when there is nowhere to go.
+ */
+export function useBack(fallback: To | null): (() => void) | null {
+  const navigate = useNavigate();
+  const { pathname, search } = useLocation();
+  const [previous, setPrevious] = useState<To | null>(null);
+
+  useEffect(() => {
+    const url = pathname + search;
+    const last = visited.length - 1;
+    if (last >= 0 && pathOf(visited[last]) === pathname) {
+      visited[last] = url;
+    } else if (movedThroughHistory && last >= 1 && pathOf(visited[last - 1]) === pathname) {
+      // The browser's own Back button.
+      visited.pop();
+      visited[last - 1] = url;
+    } else {
+      visited.push(url);
+    }
+    movedThroughHistory = false;
+    setPrevious(visited[visited.length - 2] ?? null);
+  }, [pathname, search]);
+
+  const target = previous ?? fallback;
+  if (!target) return null;
+  return () => {
+    if (previous) visited.pop();
+    else visited.length = 0;
+    navigate(target);
+  };
 }
 
 export interface Location {

@@ -5,14 +5,13 @@ import { requireRole } from '../../middleware/rbac';
 import { accountLimiter } from '../../middleware/rateLimit';
 import { validate } from '../../middleware/validate';
 import { asyncHandler } from '../../utils/asyncHandler';
+import { pageQueryShape } from '../../utils/paging';
 import * as financeController from './finance.controller';
 
 export const financeRouter = Router();
 
-const pageQuery = z.object({
-  page: z.coerce.number().int().positive().default(1),
-  pageSize: z.coerce.number().int().positive().max(100).default(20),
-});
+const pageQuery = z.object(pageQueryShape);
+const invoicesQuery = z.object({ ...pageQueryShape, open: z.literal('true').optional() });
 const idParam = z.object({ id: z.string().uuid() });
 
 /**
@@ -31,7 +30,7 @@ financeRouter.get(
   '/invoices',
   authenticate,
   requireRole('AGENCY', 'AGENT'),
-  validate({ query: pageQuery }),
+  validate({ query: invoicesQuery }),
   asyncHandler(financeController.invoices),
 );
 

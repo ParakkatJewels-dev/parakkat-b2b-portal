@@ -1,9 +1,10 @@
-import type { ActorRole } from '@prisma/client';
+import type { ActorRole, Prisma } from '@prisma/client';
 import crypto from 'node:crypto';
 import { getStorage } from '../../lib/storage';
 import { prisma } from '../../lib/prisma';
 import { broadcast } from '../../lib/realtime';
 import { ApiError } from '../../utils/apiError';
+import { type PageParams, containsText, pageSlice } from '../../utils/paging';
 import { recordAuditLog, recordAuditLogSafe } from '../audit/audit.service';
 import { transitionApplication } from '../lifecycle/lifecycle.service';
 import { notify } from '../notifications/notification.service';
@@ -243,19 +244,23 @@ export async function deleteAgency(agencyId: string, actor: Actor) {
   return { deleted: true };
 }
 
-export interface ListAgenciesParams {
-  page: number;
-  pageSize: number;
+export interface ListAgenciesParams extends PageParams {
+  search?: string;
+  status?: 'ACTIVE' | 'SUSPENDED';
+  type?: 'standard' | 'independent';
 }
 
-export async function listAgencies({ page, pageSize }: ListAgenciesParams) {
+export async function listAgencies(params: ListAgenciesParams) {
+  const { page, pageSize, search, status, type } = params;
+  const text = search && containsText(search);
+  const where: Prisma.AgencyWhereInput = {
+    status,
+    isIndependent: type && type === 'independent',
+    ...(text && { OR: [{ legalName: text }, { gstin: text }, { contactEmail: text }, { contactPhone: text }] }),
+  };
   const [items, total] = await Promise.all([
-    prisma.agency.findMany({
-      skip: (page - 1) * pageSize,
-      take: pageSize,
-      orderBy: { createdAt: 'desc' },
-    }),
-    prisma.agency.count(),
+    prisma.agency.findMany({ where, ...pageSlice(params), orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
+    prisma.agency.count({ where }),
   ]);
   return { items, total, page, pageSize };
 }

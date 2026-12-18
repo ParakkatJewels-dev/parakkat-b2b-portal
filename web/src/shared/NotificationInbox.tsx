@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Button } from '../components/ui/kit';
-import { SkeletonRows } from '../components/ui/Skeleton';
+import { Pagination } from '../components/ui/Pagination';
+import { Skeleton } from '../components/ui/Skeleton';
+import { PAGE_SIZE, usePage } from '../hooks/usePage';
 import * as notificationApi from '../api/notification.api';
 
 const fmt = (d: string) => new Date(d).toLocaleString('en-IN');
@@ -8,7 +10,9 @@ const fmt = (d: string) => new Date(d).toLocaleString('en-IN');
 export function NotificationInbox() {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ['notifications'], queryFn: notificationApi.listNotifications });
-  const items = data?.items ?? [];
+  const all = data?.items ?? [];
+  const [page, setPage] = usePage();
+  const items = all.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const unread = data?.unread ?? 0;
 
   const invalidate = () => {
@@ -20,8 +24,13 @@ export function NotificationInbox() {
 
   if (isLoading) {
     return (
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <table className="w-full text-sm"><tbody><SkeletonRows rows={5} cols={2} /></tbody></table>
+      <div role="status" aria-label="Loading notifications" className="divide-y divide-slate-100 overflow-hidden rounded-xl border border-slate-200 bg-white">
+        {Array.from({ length: 5 }, (_, i) => (
+          <div key={i} className="space-y-2 px-4 py-3.5">
+            <Skeleton className="h-3.5 w-1/3" />
+            <Skeleton className="h-3 w-2/3" />
+          </div>
+        ))}
       </div>
     );
   }
@@ -37,7 +46,7 @@ export function NotificationInbox() {
         )}
       </div>
 
-      {items.length === 0 ? (
+      {all.length === 0 ? (
         <div className="rounded-xl border border-dashed border-slate-300 bg-white p-12 text-center text-sm text-slate-500">
           No notifications yet.
         </div>
@@ -69,6 +78,7 @@ export function NotificationInbox() {
           ))}
         </ul>
       )}
+      <Pagination page={page} pageSize={PAGE_SIZE} total={all.length} onPage={setPage} />
     </div>
   );
 }

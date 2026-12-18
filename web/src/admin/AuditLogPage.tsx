@@ -1,26 +1,28 @@
 import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { AppShell } from '../components/layout/AppShell';
+import { Pagination } from '../components/ui/Pagination';
 import { SkeletonRows } from '../components/ui/Skeleton';
+import { useDebounced, usePage } from '../hooks/usePage';
 import * as adminApi from '../api/admin.api';
 import type { AuditLogEntry } from '../types/admin';
 
 const ROLES = ['', 'ADMIN', 'VERIFIER', 'AGENCY', 'AGENT', 'APPLICANT', 'SYSTEM', 'DIGIO'];
 
 export function AuditLogPage() {
-  const [filters, setFilters] = useState<adminApi.AuditFilters>({ page: 1 });
+  const [filters, setFilters] = useState<adminApi.AuditFilters>({});
+  const settled = useDebounced(filters);
+  const [page, setPage] = usePage(JSON.stringify(settled));
 
   const { data, isLoading } = useQuery({
-    queryKey: ['audit-logs', filters],
-    queryFn: () => adminApi.getAuditLogs(filters),
+    queryKey: ['audit-logs', settled, page],
+    queryFn: () => adminApi.getAuditLogs({ ...settled, page }),
     placeholderData: keepPreviousData,
   });
 
   function set(key: keyof adminApi.AuditFilters, value: string) {
-    setFilters((f) => ({ ...f, [key]: value || undefined, page: 1 }));
+    setFilters((f) => ({ ...f, [key]: value || undefined }));
   }
-
-  const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
 
   return (
     <AppShell title="Activity Logs">
@@ -84,30 +86,7 @@ export function AuditLogPage() {
           </table>
         </div>
 
-        {data && (
-          <div className="flex items-center justify-between text-sm text-slate-500">
-            <span>{data.total} events</span>
-            <div className="flex items-center gap-2">
-              <button
-                disabled={(filters.page ?? 1) <= 1}
-                onClick={() => setFilters((f) => ({ ...f, page: (f.page ?? 1) - 1 }))}
-                className="rounded border border-slate-200 px-3 py-1 disabled:opacity-40"
-              >
-                Prev
-              </button>
-              <span>
-                Page {filters.page ?? 1} / {totalPages}
-              </span>
-              <button
-                disabled={(filters.page ?? 1) >= totalPages}
-                onClick={() => setFilters((f) => ({ ...f, page: (f.page ?? 1) + 1 }))}
-                className="rounded border border-slate-200 px-3 py-1 disabled:opacity-40"
-              >
-                Next
-              </button>
-            </div>
-          </div>
-        )}
+        {data && <Pagination page={page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
       </div>
     </AppShell>
   );

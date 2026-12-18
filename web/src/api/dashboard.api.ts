@@ -29,9 +29,15 @@ export interface Paged<T> {
   pageSize: number;
 }
 
-export async function listInvoices(): Promise<Paged<Invoice>> {
-  const res = await httpClient.get('/finance/invoices');
+export async function listInvoices(page = 1): Promise<Paged<Invoice>> {
+  const res = await httpClient.get('/finance/invoices', { params: { page } });
   return res.data;
+}
+
+/** Credit invoices that still have something to pay (the newest 100). */
+export async function listOpenInvoices(): Promise<Invoice[]> {
+  const res = await httpClient.get('/finance/invoices', { params: { open: true, pageSize: 100 } });
+  return res.data.items;
 }
 
 /** v3 §5.3 — settle fully (amount omitted) or partially (amount = installment). */
@@ -51,9 +57,9 @@ export interface AdminPayment {
   chargedBack: boolean;
 }
 
-/** v3 §5.3 — admin: recent inbound payments with settlement/chargeback state. */
-export async function listPayments(): Promise<Paged<AdminPayment>> {
-  const res = await httpClient.get('/finance/payments', { params: { pageSize: 100 } });
+/** v3 §5.3 — admin: inbound payments with settlement/chargeback state. `summary` covers all of them. */
+export async function listPayments(page = 1): Promise<Paged<AdminPayment> & { summary: { collected: number; pending: number } }> {
+  const res = await httpClient.get('/finance/payments', { params: { page } });
   return res.data;
 }
 

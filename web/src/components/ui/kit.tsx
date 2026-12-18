@@ -1,6 +1,16 @@
 import { type ButtonHTMLAttributes, type ReactNode, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Icons } from '../layout/icons';
+import { PORTAL_FONT } from '../../auth/AuthLayout';
+import { PAGE_SIZE, usePage } from '../../hooks/usePage';
+import { Pagination, type PaginationProps } from './Pagination';
+import { SkeletonRows } from './Skeleton';
+
+/*
+ * Shared building blocks for the pages after sign-in. Colours come from the portal theme
+ * (`--ink`, `--muted`, `--surface`, `--inner`, `--line`, `--primary`, `--accent`), defined on
+ * AppShell's `.portal` root in styles/index.css, so light and dark mode follow automatically.
+ */
 
 /** ₹ formatter used across admin pages. */
 export function inr(n: number): string {
@@ -10,17 +20,17 @@ export function inr(n: number): string {
 // --- Page header --------------------------------------------------------------
 export function PageHeader({ title, subtitle, actions }: { title: string; subtitle?: string; actions?: ReactNode }) {
   return (
-    <div className="mb-4 flex flex-wrap items-end justify-between gap-3">
+    <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-xl font-semibold text-slate-900">{title}</h1>
-        {subtitle && <p className="mt-0.5 text-sm text-slate-500">{subtitle}</p>}
+        <h1 className="text-[28px] leading-tight text-[var(--ink)]">{title}</h1>
+        {subtitle && <p className="mt-1 text-sm text-[var(--muted)]">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
 }
 
-// --- Tabs ---------------------------------------------------------------------
+// --- Tabs: a segmented pill control -------------------------------------------
 export interface TabDef {
   key: string;
   label: string;
@@ -28,23 +38,19 @@ export interface TabDef {
 }
 export function Tabs({ tabs, active, onChange }: { tabs: TabDef[]; active: string; onChange: (k: string) => void }) {
   return (
-    <div className="mb-4 flex flex-wrap gap-1 border-b border-slate-200">
+    <div className="mb-4 inline-flex max-w-full flex-wrap gap-1 rounded-full bg-[var(--surface)] p-1">
       {tabs.map((t) => {
         const on = active === t.key;
         return (
           <button
             key={t.key}
             onClick={() => onChange(t.key)}
-            className={`-mb-px flex items-center gap-1.5 border-b-2 px-3 py-2 text-sm font-medium transition-colors ${
-              on ? 'border-blue-600 text-blue-700' : 'border-transparent text-slate-500 hover:text-slate-700'
+            className={`flex h-9 items-center gap-1.5 rounded-full px-4 text-sm transition-colors ${
+              on ? 'bg-[var(--primary)] text-[var(--on-primary)]' : 'text-[var(--muted)] hover:text-[var(--ink)]'
             }`}
           >
             {t.label}
-            {t.count != null && (
-              <span className={`rounded-full px-1.5 text-[11px] ${on ? 'bg-blue-100 text-blue-700' : 'bg-slate-100 text-slate-500'}`}>
-                {t.count}
-              </span>
-            )}
+            {t.count != null && <span className={`text-xs tabular-nums ${on ? 'opacity-75' : ''}`}>{t.count}</span>}
           </button>
         );
       })}
@@ -52,28 +58,33 @@ export function Tabs({ tabs, active, onChange }: { tabs: TabDef[]; active: strin
   );
 }
 
-// --- Badge --------------------------------------------------------------------
+// --- Badge: a soft pill with a status dot --------------------------------------
 export type Tone = 'green' | 'red' | 'amber' | 'blue' | 'slate' | 'violet' | 'sky';
-const TONE: Record<Tone, string> = {
-  green: 'bg-green-100 text-green-700',
-  red: 'bg-red-100 text-red-700',
-  amber: 'bg-amber-100 text-amber-700',
-  blue: 'bg-blue-100 text-blue-700',
-  slate: 'bg-slate-100 text-slate-600',
-  violet: 'bg-violet-100 text-violet-700',
-  sky: 'bg-sky-100 text-sky-700',
+const DOT: Record<Tone, string> = {
+  green: 'bg-[#22a06b]',
+  red: 'bg-[#e5484d]',
+  amber: 'bg-[#e0a33a]',
+  blue: 'bg-[var(--accent)]',
+  slate: 'bg-[var(--muted)]',
+  violet: 'bg-[#8b5cf6]',
+  sky: 'bg-[#0ea5e9]',
 };
 export function Badge({ tone = 'slate', children }: { tone?: Tone; children: ReactNode }) {
-  return <span className={`inline-flex items-center rounded-full px-2 py-0.5 text-xs font-medium ${TONE[tone]}`}>{children}</span>;
+  return (
+    <span className="inline-flex items-center gap-1.5 rounded-full bg-[var(--inner)] px-2.5 py-1 text-xs text-[var(--ink)]">
+      <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${DOT[tone]}`} />
+      {children}
+    </span>
+  );
 }
 
 // --- Button -------------------------------------------------------------------
 type Variant = 'primary' | 'secondary' | 'danger' | 'ghost';
 const VARIANT: Record<Variant, string> = {
-  primary: 'bg-blue-600 text-white hover:bg-blue-700',
-  secondary: 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50',
-  danger: 'border border-red-200 bg-white text-red-600 hover:bg-red-50',
-  ghost: 'text-slate-500 hover:bg-slate-100',
+  primary: 'bg-[var(--primary)] text-[var(--on-primary)] hover:bg-[var(--primary-hover)]',
+  secondary: 'bg-[var(--surface)] text-[var(--ink)] ring-1 ring-inset ring-[var(--line)] hover:bg-[var(--inner)]',
+  danger: 'bg-[var(--surface)] text-[#d93036] ring-1 ring-inset ring-[#f3c4c6] hover:bg-[#fdf1f1] dark:ring-[#5c2a2c] dark:hover:bg-[#2a1718]',
+  ghost: 'text-[var(--muted)] hover:bg-[var(--inner)] hover:text-[var(--ink)]',
 };
 export function Button({
   variant = 'secondary',
@@ -83,7 +94,7 @@ export function Button({
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
   return (
     <button
-      className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 ${VARIANT[variant]} ${className}`}
+      className={`inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm transition-colors disabled:opacity-50 ${VARIANT[variant]} ${className}`}
       {...props}
     >
       {children}
@@ -102,13 +113,13 @@ export function SearchInput({
   placeholder?: string;
 }) {
   return (
-    <div className="flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-3 py-1.5">
-      <Icons.search className="h-4 w-4 text-slate-400" />
+    <div className="flex h-10 items-center gap-2 rounded-full bg-[var(--surface)] px-4">
+      <Icons.search className="h-4 w-4 text-[var(--muted)]" />
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-44 bg-transparent text-sm text-slate-700 outline-none placeholder:text-slate-400 sm:w-56"
+        className="w-44 !bg-transparent text-sm text-[var(--ink)] outline-none placeholder:text-[var(--muted)] sm:w-56"
       />
     </div>
   );
@@ -118,16 +129,22 @@ export function Select({
   value,
   onChange,
   options,
+  className,
 }: {
   value: string;
   onChange: (v: string) => void;
   options: { value: string; label: string }[];
+  /** Replaces the default pill styling, e.g. to match the inputs in a form. */
+  className?: string;
 }) {
   return (
     <select
       value={value}
       onChange={(e) => onChange(e.target.value)}
-      className="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm text-slate-700 outline-none focus:border-blue-400"
+      className={
+        className ??
+        'h-10 cursor-pointer rounded-full border-0 bg-[var(--surface)] px-4 pr-8 text-sm text-[var(--ink)] outline-none ring-1 ring-inset ring-transparent focus:ring-[var(--accent)]'
+      }
     >
       {options.map((o) => (
         <option key={o.value} value={o.value}>
@@ -139,7 +156,7 @@ export function Select({
 }
 
 export function Toolbar({ children }: { children: ReactNode }) {
-  return <div className="mb-3 flex flex-wrap items-center gap-2">{children}</div>;
+  return <div className="mb-4 flex flex-wrap items-center gap-2">{children}</div>;
 }
 
 // --- Card ---------------------------------------------------------------------
@@ -155,14 +172,14 @@ export function Card({
   className?: string;
 }) {
   return (
-    <div className={`rounded-xl border border-slate-200 bg-white ${className}`}>
+    <div className={`rounded-[24px] bg-[var(--surface)] ${className}`}>
       {(title || action) && (
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-          {title && <h2 className="text-sm font-semibold text-slate-700">{title}</h2>}
+        <div className="flex items-center justify-between gap-3 px-5 pb-1 pt-5">
+          {title && <h2 className="text-lg text-[var(--ink)]">{title}</h2>}
           {action}
         </div>
       )}
-      <div className="p-4">{children}</div>
+      <div className="p-5">{children}</div>
     </div>
   );
 }
@@ -181,15 +198,14 @@ export function Stat({
   hint?: string;
   className?: string;
 }) {
-  const dot = TONE[tone].split(' ')[0];
   return (
-    <div className={`rounded-xl border border-slate-200 bg-white p-4 ${className}`}>
-      <div className="flex items-center gap-2">
-        <span className={`h-2 w-2 rounded-full ${dot}`} />
-        <span className="text-xs font-medium uppercase tracking-wide text-slate-400">{label}</span>
+    <div className={`flex flex-col justify-between rounded-[22px] bg-[var(--surface)] p-4 ${className}`}>
+      <div className="flex items-center gap-2 text-sm text-[var(--muted)]">
+        <span className={`h-1.5 w-1.5 rounded-full ${DOT[tone]}`} />
+        {label}
       </div>
-      <div className="mt-2 text-2xl font-semibold text-slate-900">{value}</div>
-      {hint && <div className="mt-0.5 text-xs text-slate-400">{hint}</div>}
+      <div className="mt-6 break-words text-[24px] leading-none tabular-nums text-[var(--ink)] sm:text-[32px]">{value}</div>
+      {hint && <div className="mt-2 text-xs text-[var(--muted)]">{hint}</div>}
     </div>
   );
 }
@@ -201,42 +217,75 @@ export interface Column<T> {
   align?: 'right' | 'center';
   className?: string;
 }
+/**
+ * A table shown a page at a time. Lists that arrive whole are split into pages here; for those the
+ * server splits, `rows` is the current page and `paging` says which one it is.
+ */
 export function DataTable<T>({
   columns,
-  rows,
+  rows: given,
   rowKey,
   empty = 'Nothing to show.',
+  loading = false,
+  failed = false,
+  onRetry,
+  stale = false,
+  paging,
+  resetPageOn,
 }: {
   columns: Column<T>[];
   rows: T[];
   rowKey: (row: T) => string;
   empty?: string;
+  /** First load: placeholder rows under the real headings. */
+  loading?: boolean;
+  /** The list could not be loaded, which must not look like an empty list. */
+  failed?: boolean;
+  onRetry?: () => void;
+  /** The rows are from the previous page while the next one is on its way. */
+  stale?: boolean;
+  paging?: PaginationProps;
+  /** Back to page 1 when this changes: the search and filters. Only for lists that arrive whole. */
+  resetPageOn?: string;
 }) {
+  const [page, setPage] = usePage(resetPageOn);
+  const pages = paging ?? { page, pageSize: PAGE_SIZE, total: given.length, onPage: setPage };
+  const rows = paging ? given : given.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const alignCls = (a?: 'right' | 'center') => (a === 'right' ? 'text-right' : a === 'center' ? 'text-center' : 'text-left');
   return (
-    <div className="overflow-x-auto lg:overflow-visible rounded-xl border border-slate-200 bg-white">
+    <>
+    <div
+      aria-busy={loading || stale}
+      className={`overflow-x-auto rounded-2xl border border-[var(--field-border)] bg-[var(--surface)] transition-opacity ${stale ? 'opacity-60' : ''}`}
+    >
       <table className="w-full min-w-[640px] text-sm">
         <thead>
-          <tr className="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+          <tr className="text-[11px] uppercase tracking-wider text-[var(--muted)]">
             {columns.map((c, i) => (
-              <th key={i} className={`px-4 py-2.5 font-medium ${alignCls(c.align)}`}>
+              <th key={i} className={`whitespace-nowrap px-4 py-3 font-normal ${alignCls(c.align)}`}>
                 {c.header}
               </th>
             ))}
           </tr>
         </thead>
         <tbody>
-          {rows.length === 0 && (
+          {loading && <SkeletonRows rows={6} cols={columns.length} />}
+          {!loading && rows.length === 0 && (
             <tr>
-              <td colSpan={columns.length} className="px-4 py-10 text-center text-slate-400">
-                {empty}
+              <td colSpan={columns.length} className="px-4 py-10 text-center text-[var(--muted)]">
+                {failed ? 'This list could not be loaded.' : empty}
+                {failed && onRetry && (
+                  <button type="button" onClick={onRetry} className="ml-2 text-[var(--ink)] underline underline-offset-2">
+                    Try again
+                  </button>
+                )}
               </td>
             </tr>
           )}
           {rows.map((row) => (
-            <tr key={rowKey(row)} className="border-b border-slate-100 last:border-0 hover:bg-slate-50/60 dark:hover:bg-slate-800/40">
+            <tr key={rowKey(row)} className="transition-colors hover:bg-[var(--inner)]">
               {columns.map((c, i) => (
-                <td key={i} className={`px-4 py-2.5 ${alignCls(c.align)} ${c.className ?? 'text-slate-600'}`}>
+                <td key={i} className={`px-4 py-3 ${alignCls(c.align)} ${c.className ?? 'text-[var(--ink)]'}`}>
                   {c.render(row)}
                 </td>
               ))}
@@ -245,6 +294,8 @@ export function DataTable<T>({
         </tbody>
       </table>
     </div>
+    {!loading && <Pagination {...pages} />}
+    </>
   );
 }
 
@@ -268,16 +319,23 @@ export function Modal({
     return () => window.removeEventListener('keydown', h);
   }, [onClose]);
 
+  // Rendered into <body>, outside AppShell, so it carries the `portal` theme itself.
   return createPortal(
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4">
-      <div className="absolute inset-0 bg-slate-900/40" onClick={onClose} />
-      <div className={`relative mt-16 w-full rounded-xl border border-slate-200 bg-white shadow-xl ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-          <h3 className="text-sm font-semibold text-slate-800">{title}</h3>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-700" aria-label="Close">✕</button>
+    <div className="portal !bg-transparent fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4" style={PORTAL_FONT}>
+      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+      <div className={`modal-text relative my-auto w-full rounded-[24px] bg-[var(--surface)] shadow-2xl animate-pop-in ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
+        <div className="flex items-center justify-between px-5 pb-2 pt-5">
+          <h3 className="text-[22px] leading-tight text-[var(--ink)]">{title}</h3>
+          <button
+            onClick={onClose}
+            className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--inner)] text-[var(--muted)] transition-colors hover:text-[var(--ink)]"
+            aria-label="Close"
+          >
+            ✕
+          </button>
         </div>
-        <div className="max-h-[70vh] overflow-y-auto p-4">{children}</div>
-        {footer && <div className="flex justify-end gap-2 border-t border-slate-100 px-4 py-3">{footer}</div>}
+        <div className="max-h-[70vh] overflow-y-auto px-5 py-3">{children}</div>
+        {footer && <div className="flex justify-end gap-2 px-5 pb-5 pt-3">{footer}</div>}
       </div>
     </div>,
     document.body,
@@ -288,9 +346,9 @@ export function Modal({
 export function Field({ label, children, hint }: { label: string; children: ReactNode; hint?: string }) {
   return (
     <label className="block">
-      <span className="mb-1 block text-xs font-medium text-slate-600">{label}</span>
+      <span className="mb-1.5 block text-sm text-[var(--ink)]">{label}</span>
       {children}
-      {hint && <span className="mt-1 block text-xs text-slate-400">{hint}</span>}
+      {hint && <span className="mt-1 block text-xs text-[var(--muted)]">{hint}</span>}
     </label>
   );
 }
@@ -299,7 +357,7 @@ export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
   return (
     <input
       {...props}
-      className={`w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700 outline-none focus:border-blue-400 ${props.className ?? ''}`}
+      className={`h-10 w-full rounded-xl border-0 bg-[var(--inner)] px-3.5 text-sm text-[var(--ink)] outline-none ring-1 ring-inset ring-transparent placeholder:text-[var(--muted)] focus:ring-[var(--accent)] ${props.className ?? ''}`}
     />
   );
 }
@@ -309,9 +367,13 @@ export function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: 
     <button
       type="button"
       onClick={() => onChange(!checked)}
-      className={`relative h-5 w-9 rounded-full transition-colors ${checked ? 'bg-blue-600' : 'bg-slate-300'}`}
+      className={`relative h-6 w-11 rounded-full transition-colors ${checked ? 'bg-[var(--primary)]' : 'bg-[var(--line)]'}`}
     >
-      <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-transform ${checked ? 'left-[18px]' : 'left-0.5'}`} />
+      <span
+        className={`absolute top-0.5 h-5 w-5 rounded-full bg-[var(--surface)] shadow-sm transition-transform ${
+          checked ? 'left-[22px]' : 'left-0.5'
+        }`}
+      />
     </button>
   );
 }

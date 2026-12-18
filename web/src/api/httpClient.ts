@@ -1,5 +1,6 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from 'axios';
 import { useAuthStore } from '../store/authStore';
+import { getSessionSlot } from '../store/sessionSlot';
 
 // The API is served by this same Next.js app (app/api/[...path]), so it is always same-origin.
 const baseURL = '/api';
@@ -14,6 +15,8 @@ httpClient.interceptors.request.use((config) => {
   if (accessToken) {
     config.headers.set('Authorization', `Bearer ${accessToken}`);
   }
+  // Which tab's sign-in this is (see store/sessionSlot.ts).
+  config.headers.set('X-Session-Slot', getSessionSlot());
   return config;
 });
 
@@ -33,7 +36,7 @@ export async function refreshAccessToken(): Promise<string> {
       .post(
         `${baseURL}/auth/refresh`,
         {},
-        { withCredentials: true },
+        { withCredentials: true, headers: { 'X-Session-Slot': getSessionSlot() } },
       )
       .then((res) => res.data.accessToken as string)
       .finally(() => {

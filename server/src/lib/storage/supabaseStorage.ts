@@ -47,6 +47,13 @@ export class SupabaseStorage implements StorageProvider {
     return data.signedUrl;
   }
 
+  async getSignedUrls(keys: string[], expirySeconds = 300): Promise<Map<string, string>> {
+    if (keys.length === 0) return new Map();
+    const { data, error } = await this.storage().createSignedUrls(keys, expirySeconds);
+    if (error) throw new Error(`Supabase storage signed-URLs failed: ${error.message}`);
+    return new Map(data.flatMap((d) => (d.path && d.signedUrl ? [[d.path, d.signedUrl] as const] : [])));
+  }
+
   async delete(key: string): Promise<void> {
     const { error } = await this.storage().remove([key]);
     if (error) throw new Error(`Supabase storage delete failed: ${error.message}`);

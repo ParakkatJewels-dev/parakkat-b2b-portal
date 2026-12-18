@@ -260,3 +260,288 @@ a, button, select, input {
   color: #93c5fd !important;
   text-shadow: 0 0 8px rgba(96, 165, 250, 0.2);
 }
+
+/* ===========================================================================
+   Portal theme — every page after sign-in renders inside AppShell's `.portal`
+   root. Warm grey canvas, white rounded surfaces, black for the active/primary
+   element and indigo for highlights. The rules below re-map the Tailwind
+   utilities the individual pages were written with, so all of them follow the
+   theme without editing each page. Sign-in and onboarding pages are not inside
+   `.portal` and are unaffected.
+   =========================================================================== */
+.portal {
+  --canvas: #ebeae6;
+  --surface: #ffffff;
+  --inner: #f4f3f0;
+  --line: #e4e2dc;
+  --ink: #151515;
+  --muted: #57554f;
+  --primary: #151515;
+  --primary-hover: #2e2e2e;
+  --on-primary: #ffffff;
+  --accent: #151515; /* links and focus: ink, as in the reference */
+  --accent-fill: #eef36b; /* lime-yellow highlight surfaces; text on them is --on-accent */
+  --on-accent: #151515;
+  --accent-soft: rgba(238, 243, 107, 0.35);
+  background-color: var(--canvas);
+  color: var(--ink);
+}
+.dark .portal {
+  /* Charcoal rather than near-black, so cards, panels and grey text stay readable. */
+  --canvas: #1b1c20;
+  --surface: #25262b;
+  --inner: #2f3036;
+  --line: #3b3c43;
+  --ink: #f2f2f2;
+  --muted: #aeafb6;
+  --primary: #ededed;
+  --primary-hover: #ffffff;
+  --on-primary: #111111;
+  --accent: #eef36b;
+  --accent-fill: #eef36b;
+  --on-accent: #151515;
+  --accent-soft: rgba(238, 243, 107, 0.14);
+}
+
+/* Surfaces */
+.portal .bg-white { background-color: var(--surface) !important; }
+.portal .bg-slate-50,
+.portal .bg-slate-100 { background-color: var(--inner) !important; }
+.portal .bg-slate-50\/50,
+.portal .bg-slate-50\/60 { background-color: var(--inner) !important; }
+.portal .border-slate-100,
+.portal .border-slate-200,
+.portal .border-slate-300,
+.portal .border-slate-200\/50,
+.portal .border-slate-200\/60 { border-color: var(--line) !important; }
+.portal .divide-slate-100 > * + * { border-color: var(--line) !important; }
+.portal div.rounded-xl.border.bg-white,
+.portal div.rounded-2xl.border { border-radius: 20px; }
+.portal .glass-card {
+  background: var(--surface) !important;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 0 !important;
+  box-shadow: none;
+}
+
+/* Text */
+.portal .text-slate-900,
+.portal .text-slate-800 { color: var(--ink) !important; }
+.portal .text-slate-500,
+.portal .text-slate-400 { color: var(--muted) !important; }
+
+/* Blue was the old brand colour: primary fills become black, links and tints indigo */
+.portal .bg-blue-600 { background-color: var(--primary) !important; color: var(--on-primary) !important; }
+.portal .hover\:bg-blue-700:hover,
+.portal .hover\:bg-blue-500:hover { background-color: var(--primary-hover) !important; }
+.portal .text-blue-600,
+.portal .text-blue-700 { color: var(--accent) !important; }
+.portal .bg-blue-50,
+.portal .bg-blue-100 { background-color: var(--accent-soft) !important; }
+.portal .border-blue-600,
+.portal .border-blue-500 { border-color: var(--accent) !important; }
+
+/* Dark mode: rows, inputs and charts on the warm-dark palette */
+.dark .portal tr:hover,
+.dark .portal tbody tr:hover { background-color: rgba(255, 255, 255, 0.03) !important; color: inherit !important; }
+.dark .portal input:not([type='checkbox']):not([type='radio']):not([type='range']):not([class*='!bg-transparent']),
+.dark .portal select:not([class*='!bg-transparent']),
+.dark .portal textarea {
+  background-color: var(--inner) !important;
+  color: var(--ink) !important;
+  border-color: var(--field-border) !important;
+}
+.dark .portal .recharts-cartesian-grid-horizontal line,
+.dark .portal .recharts-cartesian-grid-vertical line { stroke: var(--line) !important; }
+.dark .portal .recharts-text { fill: var(--muted) !important; }
+/* Inputs drawn inside their own pill (header search, filters) stay transparent in dark mode */
+.dark .portal input[class*='!bg-transparent'],
+.dark .portal select[class*='!bg-transparent'] { background-color: transparent !important; }
+/* Native dropdown lists: a transparent select leaves its option list on the browser default,
+   which can put light text on white. Give options the theme's own surface and ink. */
+.portal select option {
+  background-color: var(--surface);
+  color: var(--ink);
+}
+/* Decorative blue icons on individual pages follow the muted text colour */
+.portal .text-blue-500,
+.portal .text-blue-400 { color: var(--muted) !important; }
+
+/* Dark mode: pages still carry hard-coded near-black slate shades. Map them onto the charcoal
+   palette so panels sit visibly above the page and grey text is legible. */
+.dark .portal .dark\:bg-slate-950,
+.dark .portal .dark\:bg-slate-900,
+.dark .portal .dark\:bg-slate-900\/30,
+.dark .portal .dark\:bg-slate-900\/40,
+.dark .portal .dark\:bg-slate-900\/50,
+.dark .portal .dark\:bg-slate-900\/60 { background-color: var(--inner) !important; }
+.dark .portal .dark\:bg-slate-800 { background-color: var(--line) !important; }
+.dark .portal .dark\:border-slate-800,
+.dark .portal .dark\:border-slate-800\/20,
+.dark .portal .dark\:border-slate-800\/30,
+.dark .portal .dark\:border-slate-800\/40,
+.dark .portal .dark\:border-slate-800\/50,
+.dark .portal .dark\:border-slate-800\/60 { border-color: var(--line) !important; }
+.dark .portal .dark\:text-slate-400,
+.dark .portal .dark\:text-slate-500,
+.dark .portal .dark\:text-slate-600,
+.dark .portal .dark\:text-slate-700 { color: var(--muted) !important; }
+.dark .portal .dark\:text-slate-200,
+.dark .portal .dark\:text-slate-300 { color: var(--ink) !important; }
+.dark .portal input::placeholder,
+.dark .portal textarea::placeholder { color: var(--muted) !important; opacity: 0.75; }
+
+/* Form fields: a clear 1px edge in both themes, darker/brighter on focus. Fields drawn inside
+   their own pill (header search, inline filters) use !bg-transparent and are left borderless. */
+.portal { --field-border: #d3d1ca; --field-border-focus: #151515; }
+.dark .portal { --field-border: #4b4c54; --field-border-focus: #d9d9de; }
+.portal input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([class*='!bg-transparent']),
+.portal select:not([class*='!bg-transparent']),
+.portal textarea:not([class*='!bg-transparent']) {
+  border-width: 1px !important;
+  border-style: solid !important;
+  border-color: var(--field-border) !important;
+}
+.portal input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([class*='!bg-transparent']):focus,
+.portal select:not([class*='!bg-transparent']):focus,
+.portal textarea:not([class*='!bg-transparent']):focus {
+  border-color: var(--field-border-focus) !important;
+  outline: none;
+  box-shadow: none;
+}
+/* "Choose file" button inside file inputs, matched to the theme */
+.portal input[type='file']::file-selector-button {
+  background-color: var(--inner) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--field-border) !important;
+}
+
+/* Tables: a real grid. Shaded header, a line under it, row lines and column dividers, so every
+   column reads clearly in both themes. Applies to the shared DataTable and the hand-built tables. */
+.portal table { border-collapse: separate !important; border-spacing: 0; }
+.portal table thead th {
+  background-color: var(--inner) !important;
+  border-bottom: 1px solid var(--field-border) !important;
+}
+.portal table th:not(:last-child),
+.portal table td:not(:last-child) { border-right: 1px solid var(--line) !important; }
+.portal table tbody tr:not(:first-child) > td { border-top: 1px solid var(--line) !important; }
+.portal table tbody tr:first-child > td { border-top: 0 !important; }
+/* The rates comparison on a property page: rows only, no column dividers or shaded header. */
+.portal table.rate-table.rate-table thead th { background-color: transparent !important; }
+.portal table.rate-table.rate-table th,
+.portal table.rate-table.rate-table td { border-right: 0 !important; }
+.portal table.rate-table.rate-table tbody tr:not(:first-child) > * { border-top: 1px solid var(--line) !important; }
+
+/* Row action menus (⋮): every item reads as its own clickable button. */
+.portal .row-menu > button {
+  display: block;
+  width: 100%;
+  padding: 0.625rem 0.875rem !important;
+  border-radius: 0.5rem !important;
+  border: 1px solid var(--line) !important;
+  background-color: var(--inner) !important;
+  font-size: 13px !important;
+  text-align: left;
+  transition: border-color 0.15s, background-color 0.15s;
+}
+.portal .row-menu > button:hover:not(:disabled) {
+  border-color: var(--field-border-focus) !important;
+  background-color: var(--line) !important;
+}
+.portal .row-menu > button:disabled { opacity: 0.5; cursor: not-allowed; }
+/* Destructive items (red text) get a soft red tint so they stand apart. */
+.portal .row-menu > button[class*='text-red'] {
+  background-color: rgba(239, 68, 68, 0.08) !important;
+  border-color: rgba(239, 68, 68, 0.3) !important;
+}
+.portal .row-menu > button[class*='text-red']:hover:not(:disabled) {
+  background-color: rgba(239, 68, 68, 0.16) !important;
+  border-color: rgba(239, 68, 68, 0.6) !important;
+}
+/* Even spacing between menu items (overrides the per-page space-y utilities). */
+.portal .row-menu > * + * { margin-top: 8px !important; }
+.portal .row-menu > div { margin-top: 8px !important; margin-bottom: 0 !important; border-color: var(--line) !important; }
+/* Caution items (amber text, e.g. Suspend) get a soft amber tint. */
+.portal .row-menu > button[class*='text-amber'] {
+  background-color: rgba(245, 158, 11, 0.08) !important;
+  border-color: rgba(245, 158, 11, 0.3) !important;
+}
+.portal .row-menu > button[class*='text-amber']:hover:not(:disabled) {
+  background-color: rgba(245, 158, 11, 0.16) !important;
+  border-color: rgba(245, 158, 11, 0.6) !important;
+}
+/* Positive items (green text, e.g. Activate / Enable) get a soft green tint. */
+.portal .row-menu > button[class*='text-green'] {
+  background-color: rgba(34, 197, 94, 0.08) !important;
+  border-color: rgba(34, 197, 94, 0.3) !important;
+}
+.portal .row-menu > button[class*='text-green']:hover:not(:disabled) {
+  background-color: rgba(34, 197, 94, 0.16) !important;
+  border-color: rgba(34, 197, 94, 0.6) !important;
+}
+
+/* The markup % input in the booking dialog stands out: dark edge, white fill, readable default.
+   (Repeated class beats the portal-wide input rule's attribute selectors.) */
+.portal .markup-input.markup-input.markup-input.markup-input.markup-input.markup-input {
+  border-color: var(--field-border-focus) !important;
+  background-color: var(--surface) !important;
+  color: var(--ink) !important;
+}
+.portal .markup-input.markup-input.markup-input::placeholder { color: var(--ink) !important; opacity: 0.6 !important; }
+
+/* Normal text is medium weight (set by PORTAL_FONT), so "normal" must not drop below it. */
+.portal .font-normal { font-weight: 500; }
+/* Headings and bold text use the font's real bold. */
+h1,
+h2,
+h3 {
+  font-weight: 700;
+}
+.portal h1,
+.portal h2,
+.portal h3,
+.portal .font-bold,
+.portal .font-extrabold {
+  font-weight: 700;
+}
+
+/* Text inside pop-up windows is a step larger than on the page. */
+.modal-text .text-\[9px\],
+.modal-text .text-\[10px\],
+.modal-text .text-\[11px\] { font-size: 0.8125rem; line-height: 1.125rem; }
+.modal-text .text-xs { font-size: 0.875rem; line-height: 1.25rem; }
+.modal-text .text-\[13px\],
+.modal-text .text-sm { font-size: 1rem; line-height: 1.5rem; }
+.modal-text .text-base { font-size: 1.125rem; line-height: 1.625rem; }
+
+/* Alerts (SweetAlert2, see lib/alerts.ts). They open outside AppShell, so the container carries the
+   `portal` class for the theme's colours; the doubled class outranks the library's own styles. */
+.portal.portal-alert.swal2-container { background-color: transparent; }
+body:not(.swal2-toast-shown) .portal.portal-alert.swal2-container.swal2-backdrop-show { background-color: rgba(0, 0, 0, 0.4); }
+.portal.portal-alert .swal2-popup {
+  background-color: var(--surface);
+  color: var(--ink);
+  font-weight: 500;
+}
+.portal.portal-alert .swal2-popup:not(.swal2-toast) { width: 34rem; padding: 2.25rem 2rem 2rem; border-radius: 0; }
+.portal.portal-alert .swal2-popup:not(.swal2-toast) .swal2-icon { margin: 0.25rem auto 0.5rem; font-size: 0.7rem; }
+.portal.portal-alert .swal2-popup:not(.swal2-toast) .swal2-title { padding: 0.5rem 0 0; font-size: 1.625rem; color: var(--ink); }
+.portal.portal-alert .swal2-popup:not(.swal2-toast) .swal2-html-container {
+  margin: 0.5rem 0 0;
+  padding: 0;
+  font-size: 1.125rem;
+  line-height: 1.5;
+  color: var(--muted);
+  white-space: pre-line; /* messages can have several lines */
+  overflow-wrap: anywhere;
+}
+.portal.portal-alert .swal2-actions { gap: 0.625rem; margin-top: 1.5rem; }
+.portal.portal-alert .swal2-input-label { margin: 1rem 0 0.375rem; justify-content: flex-start; font-size: 1rem; color: var(--ink); }
+.portal.portal-alert .swal2-textarea { margin: 0; width: 100%; height: 6rem; padding: 0.625rem 0.875rem; border-radius: 12px; font-size: 1rem; background-color: var(--inner); color: var(--ink); }
+.portal.portal-alert .swal2-validation-message { margin: 0.625rem 0 0; border-radius: 12px; font-size: 1rem; background-color: var(--inner); color: var(--ink); }
+.portal.portal-alert .swal2-toast { padding: 0.75rem 1rem; border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18); }
+.portal.portal-alert .swal2-toast .swal2-title { font-size: 1.0625rem; font-weight: 600; color: var(--ink); }
+.portal.portal-alert .swal2-close { color: var(--muted); }
+.portal.portal-alert .swal2-timer-progress-bar { background-color: var(--muted); opacity: 0.4; }

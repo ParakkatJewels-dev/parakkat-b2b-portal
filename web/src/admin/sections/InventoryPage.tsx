@@ -2,10 +2,12 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '../../components/layout/AppShell';
 import { Badge, Button, DataTable, Field, Input, Modal, PageHeader, Select, Tabs, type Column } from '../../components/ui/kit';
-import { SkeletonRows } from '../../components/ui/Skeleton';
 import * as inventoryApi from '../../api/inventory.api';
 import type { Allotment, ChannelPolicy } from '../../api/inventory.api';
 import * as adminApi from '../../api/admin.api';
+import { formatDateRange } from '../../shared/format';
+import { AlertMessage } from '../../components/ui/AlertMessage';
+import { confirmDanger } from '../../lib/alerts';
 
 export function InventoryPage() {
   const [tab, setTab] = useState('policies');
@@ -36,21 +38,17 @@ function Policies() {
     { header: 'Resort', className: 'font-mono text-xs text-slate-700', render: (p) => p.resortId },
     { header: 'Room type', render: (p) => p.roomTypeId ?? <span className="text-slate-400">All</span> },
     { header: 'Kind', render: (p) => <Badge tone={p.kind === 'STOP_SELL' ? 'red' : 'amber'}>{p.kind === 'STOP_SELL' ? 'Stop-sell' : 'Cap'}</Badge> },
-    { header: 'Dates', render: (p) => <span className="text-slate-500">{p.startDate.slice(0, 10)} → {p.endDate.slice(0, 10)}</span> },
+    { header: 'Dates', render: (p) => <span className="text-slate-500">{formatDateRange(p.startDate, p.endDate)}</span> },
     { header: 'Cap/day', align: 'right', render: (p) => (p.capPerDay ?? '—') },
     { header: 'Note', render: (p) => <span className="text-slate-400">{p.note ?? '—'}</span> },
-    { header: 'Actions', align: 'right', render: (p) => <Button variant="ghost" onClick={() => { if (confirm('Delete this policy?')) del.mutate(p.id); }}>Delete</Button> },
+    { header: 'Actions', align: 'right', render: (p) => <Button variant="ghost" onClick={async () => { if (await confirmDanger('Delete this policy?', 'Agencies will be able to book the rooms it was holding back.', 'Delete')) del.mutate(p.id); }}>Delete</Button> },
   ];
 
   return (
     <>
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
       <div className="mb-3 flex justify-end"><Button variant="primary" onClick={() => { setError(null); setCreating(true); }}>+ Add Policy</Button></div>
-      {isLoading ? (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><table className="w-full text-sm"><tbody><SkeletonRows rows={4} cols={7} /></tbody></table></div>
-      ) : (
-        <DataTable columns={cols} rows={policies} rowKey={(p) => p.id} empty="No stop-sell or cap policies. B2B sees full CRS availability." />
-      )}
+      <DataTable columns={cols} rows={policies} rowKey={(p) => p.id} empty="No stop-sell or cap policies. B2B sees full CRS availability." loading={isLoading} />
       {creating && <PolicyModal onClose={() => setCreating(false)} />}
     </>
   );
@@ -82,7 +80,7 @@ function PolicyModal({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={create.isPending || !valid} onClick={() => create.mutate()}>{create.isPending ? 'Saving…' : 'Add policy'}</Button></>}
     >
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
           <Field label="Resort ID"><Input value={form.resortId} onChange={(e) => setForm({ ...form, resortId: e.target.value })} placeholder="resort-goa" /></Field>
@@ -112,21 +110,17 @@ function Allotments() {
   const cols: Column<Allotment>[] = [
     { header: 'Agency', className: 'font-medium text-slate-800', render: (a) => a.agency?.legalName ?? a.agencyId.slice(0, 8) },
     { header: 'Resort / Room', render: (a) => <span className="font-mono text-xs text-slate-600">{a.resortId} · {a.roomTypeId}</span> },
-    { header: 'Dates', render: (a) => <span className="text-slate-500">{a.startDate.slice(0, 10)} → {a.endDate.slice(0, 10)}</span> },
+    { header: 'Dates', render: (a) => <span className="text-slate-500">{formatDateRange(a.startDate, a.endDate)}</span> },
     { header: 'Rooms', align: 'right', render: (a) => a.rooms },
     { header: 'Release', render: (a) => (a.releaseDate ? a.releaseDate.slice(0, 10) : '—') },
-    { header: 'Actions', align: 'right', render: (a) => <Button variant="ghost" onClick={() => { if (confirm('Delete this allotment?')) del.mutate(a.id); }}>Delete</Button> },
+    { header: 'Actions', align: 'right', render: (a) => <Button variant="ghost" onClick={async () => { if (await confirmDanger('Delete this allotment?', 'The rooms will no longer be reserved for this agency.', 'Delete')) del.mutate(a.id); }}>Delete</Button> },
   ];
 
   return (
     <>
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
       <div className="mb-3 flex justify-end"><Button variant="primary" onClick={() => { setError(null); setCreating(true); }}>+ Add Allotment</Button></div>
-      {isLoading ? (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><table className="w-full text-sm"><tbody><SkeletonRows rows={4} cols={6} /></tbody></table></div>
-      ) : (
-        <DataTable columns={cols} rows={allotments} rowKey={(a) => a.id} empty="No allotments. Reserve a block of rooms for a specific agency." />
-      )}
+      <DataTable columns={cols} rows={allotments} rowKey={(a) => a.id} empty="No allotments. Reserve a block of rooms for a specific agency." loading={isLoading} />
       {creating && <AllotmentModal onClose={() => setCreating(false)} />}
     </>
   );
@@ -134,10 +128,10 @@ function Allotments() {
 
 function AllotmentModal({ onClose }: { onClose: () => void }) {
   const qc = useQueryClient();
-  const { data: agencies } = useQuery({ queryKey: ['agencies'], queryFn: adminApi.listAgencies });
+  const { data: agencies } = useQuery({ queryKey: ['agencies', 'every'], queryFn: adminApi.listEveryAgency });
   const [form, setForm] = useState({ agencyId: '', resortId: '', roomTypeId: '', startDate: '', endDate: '', rooms: '', releaseDate: '', note: '' });
   const [error, setError] = useState<string | null>(null);
-  const active = (agencies?.items ?? []).filter((a) => a.status === 'ACTIVE');
+  const active = (agencies ?? []).filter((a) => a.status === 'ACTIVE');
   const create = useMutation({
     mutationFn: () => inventoryApi.createAllotment({
       agencyId: form.agencyId, resortId: form.resortId, roomTypeId: form.roomTypeId,
@@ -154,7 +148,7 @@ function AllotmentModal({ onClose }: { onClose: () => void }) {
       onClose={onClose}
       footer={<><Button onClick={onClose}>Cancel</Button><Button variant="primary" disabled={create.isPending || !valid} onClick={() => create.mutate()}>{create.isPending ? 'Saving…' : 'Add allotment'}</Button></>}
     >
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
       <div className="space-y-3">
         <Field label="Agency"><Select value={form.agencyId} onChange={(v) => setForm({ ...form, agencyId: v })} options={[{ value: '', label: 'Select agency…' }, ...active.map((a) => ({ value: a.id, label: a.legalName }))]} /></Field>
         <div className="grid grid-cols-2 gap-3">

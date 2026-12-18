@@ -6,6 +6,7 @@ import { assertAgentCan } from '../agents/agents.service';
 import * as bookingService from './booking.service';
 import * as bookingVoucher from './voucher.service';
 import * as customerDocs from './customerDocs.service';
+import type { ListBookingsQuery } from './booking.schema';
 
 const adminActor = (user: AuthUser) => ({ actorId: user.id, actorRole: user.role as ActorRole });
 
@@ -54,8 +55,7 @@ export async function getById(req: Request, res: Response): Promise<void> {
 
 export async function list(req: Request, res: Response): Promise<void> {
   const { agencyId } = agentActor(req.user!);
-  const { page, pageSize } = req.query as unknown as { page: number; pageSize: number };
-  const result = await bookingService.listBookings(agencyId, page, pageSize);
+  const result = await bookingService.listBookings(agencyId, req.query as unknown as ListBookingsQuery);
   res.status(200).json(result);
 }
 
@@ -107,8 +107,7 @@ export async function customerInvoicePdf(req: Request, res: Response): Promise<v
 
 /** Admin-wide list across all agencies (read-only oversight). */
 export async function adminList(req: Request, res: Response): Promise<void> {
-  const { page, pageSize } = req.query as unknown as { page: number; pageSize: number };
-  const result = await bookingService.listAllBookings(page, pageSize);
+  const result = await bookingService.listAllBookings(req.query as unknown as ListBookingsQuery);
   res.status(200).json(result);
 }
 

@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AppShell } from '../../components/layout/AppShell';
 import { Badge, Button, DataTable, PageHeader, SearchInput, Select, Stat, Toolbar, type Column } from '../../components/ui/kit';
-import { SkeletonRows } from '../../components/ui/Skeleton';
 import * as supportApi from '../../api/support.api';
 import type { SupportStatus, TicketSummary } from '../../api/support.api';
 import { PRIORITY_TONE, STATUS_TONE, TicketModal } from '../../shared/SupportTicketModal';
@@ -62,13 +61,7 @@ export function SupportPage() {
         />
       </Toolbar>
 
-      {isLoading ? (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <table className="w-full text-sm"><tbody><SkeletonRows rows={6} cols={7} /></tbody></table>
-        </div>
-      ) : (
-        <DataTable columns={columns} rows={rows} rowKey={(t) => t.id} empty="No tickets match your filters." />
-      )}
+      <DataTable columns={columns} rows={rows} rowKey={(t) => t.id} empty="No tickets match your filters." loading={isLoading} resetPageOn={`${status} ${q}`} />
 
       {openId && <TicketModal id={openId} isAdmin onClose={() => setOpenId(null)} />}
     </AppShell>

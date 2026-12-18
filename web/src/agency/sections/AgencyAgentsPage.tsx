@@ -2,6 +2,8 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '../../lib/router';
 import { AppShell } from '../../components/layout/AppShell';
+import { Icons } from '../../components/layout/icons';
+import { AgentCreditLimitsModal } from '../../shared/AgentCreditLimitsModal';
 import {
   Badge,
   Button,
@@ -17,9 +19,10 @@ import {
   type Column,
 } from '../../components/ui/kit';
 import { CountUp } from '../../components/ui/CountUp';
-import { SkeletonRows } from '../../components/ui/Skeleton';
 import * as agentsApi from '../../api/agents.api';
 import type { Agent, Permissions } from '../../api/agents.api';
+import { AlertMessage } from '../../components/ui/AlertMessage';
+import { confirmDanger } from '../../lib/alerts';
 
 const PERM_LABELS: { key: keyof Permissions; label: string }[] = [
   { key: 'canBook', label: 'Create bookings' },
@@ -50,6 +53,16 @@ export function AgencyAgentsPage() {
   const deleteM = useMutation({ mutationFn: (id: string) => agentsApi.deleteAgent(id), onSuccess: invalidate, onError: onErr });
   const busy = statusM.isPending || resetM.isPending || deleteM.isPending;
 
+  // Row ⋮ menu: which agent's menu is open, and where to pin it (fixed, so the table can't clip it).
+  const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
+  const [creditFor, setCreditFor] = useState<Agent | null>(null);
+  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
+  const runAction = (action: () => void) => {
+    setActiveMenuId(null);
+    setError(null);
+    action();
+  };
+
   const rows = useMemo(
     () => agents.filter((a) => [a.name ?? '', a.email].some((f) => f.toLowerCase().includes(q.toLowerCase()))),
     [agents, q],
@@ -60,8 +73,9 @@ export function AgencyAgentsPage() {
       header: 'Agent',
       render: (a) => (
         <Link to={`/agency/agents/${a.id}`} className="block hover:underline">
-          <div className="font-medium text-slate-800">{a.name ?? '—'}</div>
-          <div className="text-xs text-slate-400">{a.email}</div>
+          {/* Agents without a name show their email as the main line instead of a dash. */}
+          <div className="font-medium text-slate-800">{a.name || a.email}</div>
+          {a.name && <div className="text-xs text-slate-400">{a.email}</div>}
         </Link>
       ),
     },
@@ -82,15 +96,55 @@ export function AgencyAgentsPage() {
       header: 'Actions',
       align: 'right',
       render: (a) => (
-        <div className="flex justify-end gap-1.5">
-          <Button variant="ghost" onClick={() => { setError(null); setEditing(a); }}>Permissions</Button>
-          {a.status === 'ACTIVE' ? (
-            <Button variant="danger" disabled={busy} onClick={() => { setError(null); statusM.mutate({ id: a.id, status: 'SUSPENDED' }); }}>Disable</Button>
-          ) : (
-            <Button variant="secondary" disabled={busy} onClick={() => { setError(null); statusM.mutate({ id: a.id, status: 'ACTIVE' }); }}>Enable</Button>
+        // Same ⋮ menu as the admin agent list: actions stay hidden until the row's menu is opened.
+        <div className="relative flex justify-end">
+          <button
+            type="button"
+            aria-label="Agent actions"
+            onClick={(e) => {
+              e.stopPropagation();
+              const rect = e.currentTarget.getBoundingClientRect();
+              setMenuPos({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
+              setActiveMenuId(activeMenuId === a.id ? null : a.id);
+            }}
+            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--field-border)] text-[var(--ink)] transition-colors hover:bg-[var(--inner)]"
+          >
+            <Icons.dots className="h-4 w-4" />
+          </button>
+          {activeMenuId === a.id && (
+            <div style={menuPos ?? undefined} className="row-menu fixed z-50 w-48 space-y-1 rounded-xl border border-[var(--field-border)] bg-[var(--surface)] p-2 text-left shadow-xl animate-pop-in">
+              <button type="button" onClick={() => runAction(() => setEditing(a))} className="text-[var(--ink)]">
+                Permissions
+              </button>
+              <button type="button" onClick={() => runAction(() => setCreditFor(a))} className="text-[var(--ink)]">
+                Credit limits
+              </button>
+              {a.status === 'ACTIVE' ? (
+                <button type="button" disabled={busy} onClick={() => runAction(() => statusM.mutate({ id: a.id, status: 'SUSPENDED' }))} className="text-red-600 dark:text-red-400">
+                  Disable
+                </button>
+              ) : (
+                <button type="button" disabled={busy} onClick={() => runAction(() => statusM.mutate({ id: a.id, status: 'ACTIVE' }))} className="text-green-600 dark:text-green-400">
+                  Enable
+                </button>
+              )}
+              <button type="button" disabled={busy} onClick={() => runAction(() => resetM.mutate(a))} className="text-[var(--ink)]">
+                Reset password
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  runAction(() => {
+                    void confirmDanger('Delete this agent?', `${a.email}\nThis only works if they have no bookings.`, 'Delete').then((ok) => { if (ok) deleteM.mutate(a.id); });
+                  })
+                }
+                className="text-red-600 dark:text-red-400"
+              >
+                Delete
+              </button>
+            </div>
           )}
-          <Button variant="ghost" disabled={busy} onClick={() => { setError(null); resetM.mutate(a); }}>Reset password</Button>
-          <Button variant="ghost" disabled={busy} onClick={() => { if (confirm(`Delete ${a.email}? This only works if they have no bookings.`)) { setError(null); deleteM.mutate(a.id); } }}>Delete</Button>
         </div>
       ),
     },
@@ -98,13 +152,21 @@ export function AgencyAgentsPage() {
 
   return (
     <AppShell>
+      {activeMenuId && (
+        <div
+          className="fixed inset-0 z-40 cursor-default"
+          onClick={() => setActiveMenuId(null)}
+          onWheel={() => setActiveMenuId(null)}
+          onTouchMove={() => setActiveMenuId(null)}
+        />
+      )}
       <PageHeader
         title="Agent Management"
         subtitle="Manage the users under your agency, their permissions and access."
         actions={<Button variant="primary" onClick={() => { setError(null); setCreating(true); }}>+ Create Agent</Button>}
       />
 
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
 
       <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
         <Stat label="Agents" value={<CountUp to={agents.length} />} tone="blue" className={lift} />
@@ -115,16 +177,13 @@ export function AgencyAgentsPage() {
 
       <Toolbar><SearchInput value={q} onChange={setQ} placeholder="Search agents…" /></Toolbar>
 
-      {isLoading ? (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <table className="w-full text-sm"><tbody><SkeletonRows rows={5} cols={5} /></tbody></table>
-        </div>
-      ) : (
-        <DataTable columns={columns} rows={rows} rowKey={(a) => a.id} empty="No agents yet. Create your first sub-agent." />
-      )}
+      <DataTable columns={columns} rows={rows} rowKey={(a) => a.id} empty="No agents yet. Create your first sub-agent." loading={isLoading} resetPageOn={q} />
 
       {creating && <CreateAgentModal onClose={() => setCreating(false)} onCreated={(c) => { setCreating(false); if (c) setCredential(c); }} />}
       {editing && <PermissionsModal agent={editing} onClose={() => setEditing(null)} />}
+      {creditFor && (
+        <AgentCreditLimitsModal agentId={creditFor.id} agentLabel={creditFor.name || creditFor.email} onClose={() => setCreditFor(null)} />
+      )}
       {credential && (
         <Modal title="Temporary password" onClose={() => setCredential(null)} footer={<Button variant="primary" onClick={() => setCredential(null)}>Done</Button>}>
           <p className="text-sm text-slate-600">Share these credentials with the agent. The password is shown only once.</p>
@@ -164,7 +223,7 @@ function CreateAgentModal({ onClose, onCreated }: { onClose: () => void; onCreat
         </>
       }
     >
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
       <div className="space-y-3">
         <Field label="Full name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="e.g. Anjali Suresh" /></Field>
         <Field label="Email"><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="agent@agency.com" /></Field>
@@ -205,7 +264,7 @@ function PermissionsModal({ agent, onClose }: { agent: Agent; onClose: () => voi
         </>
       }
     >
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
       <div className="space-y-3">
         {PERM_LABELS.map((p) => (
           <div key={p.key} className="flex items-center justify-between">

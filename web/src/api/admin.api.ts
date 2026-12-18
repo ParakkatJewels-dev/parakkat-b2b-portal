@@ -19,12 +19,18 @@ export interface Paged<T> {
   pageSize: number;
 }
 
+/** One page of applications. `counts` covers all of them, whatever the search and filter. */
+export interface ApplicationList extends Paged<ApplicationListItem> {
+  counts: { all: number; submitted: number; independent: number; states: Partial<Record<LifecycleState, number>> };
+}
+
 export async function listApplications(
   lifecycleState?: LifecycleState,
   page = 1,
   pageSize = 20,
-): Promise<Paged<ApplicationListItem>> {
-  const res = await httpClient.get('/applications', { params: { lifecycleState, page, pageSize } });
+  search?: string,
+): Promise<ApplicationList> {
+  const res = await httpClient.get('/applications', { params: { lifecycleState, page, pageSize, search } });
   return res.data;
 }
 
@@ -80,9 +86,27 @@ export async function reactivateAgency(agencyId: string): Promise<void> {
   await httpClient.post(`/agencies/${agencyId}/reactivate`);
 }
 
-export async function listAgencies(): Promise<Paged<Agency>> {
-  const res = await httpClient.get('/agencies', { params: { pageSize: 100 } });
+export interface AgencyListQuery {
+  page: number;
+  pageSize?: number;
+  search?: string;
+  status?: 'ACTIVE' | 'SUSPENDED';
+  type?: 'standard' | 'independent';
+}
+
+export async function listAgencies(query: AgencyListQuery): Promise<Paged<Agency>> {
+  const res = await httpClient.get('/agencies', { params: query });
   return res.data;
+}
+
+/** All agencies, for the pickers in forms. */
+export async function listEveryAgency(): Promise<Agency[]> {
+  const agencies: Agency[] = [];
+  for (let page = 1; ; page++) {
+    const { items, total } = await listAgencies({ page, pageSize: 100 });
+    agencies.push(...items);
+    if (items.length === 0 || agencies.length >= total) return agencies;
+  }
 }
 
 export async function createAgency(input: CreateAgencyInput | FormData): Promise<Agency> {
@@ -216,12 +240,12 @@ export interface AdminRefund {
   createdAt: string;
 }
 
-export async function listAllInvoices(): Promise<AdminInvoice[]> {
-  return (await httpClient.get('/finance/invoices/all', { params: { pageSize: 100 } })).data.items;
+export async function listAllInvoices(page = 1): Promise<Paged<AdminInvoice>> {
+  return (await httpClient.get('/finance/invoices/all', { params: { page } })).data;
 }
 
-export async function listRefunds(): Promise<AdminRefund[]> {
-  return (await httpClient.get('/finance/refunds', { params: { pageSize: 100 } })).data.items;
+export async function listRefunds(page = 1): Promise<Paged<AdminRefund>> {
+  return (await httpClient.get('/finance/refunds', { params: { page } })).data;
 }
 
 // --- CRS sync (CRS/CRS outbox) -----------------------------------------

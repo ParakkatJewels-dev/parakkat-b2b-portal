@@ -46,8 +46,8 @@ export async function balance(req: Request, res: Response): Promise<void> {
 }
 
 export async function invoices(req: Request, res: Response): Promise<void> {
-  const { page, pageSize } = req.query as unknown as { page: number; pageSize: number };
-  res.status(200).json(await financeService.listInvoices(agencyId(req.user!), page, pageSize));
+  const { page, pageSize, open } = req.query as unknown as { page: number; pageSize: number; open?: 'true' };
+  res.status(200).json(await financeService.listInvoices(agencyId(req.user!), page, pageSize, open === 'true'));
 }
 
 export async function settle(req: Request, res: Response): Promise<void> {

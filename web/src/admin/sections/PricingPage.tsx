@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AppShell } from '../../components/layout/AppShell';
 import { Badge, DataTable, Field, Input, PageHeader, Select, Tabs, inr, type Column } from '../../components/ui/kit';
-import { SkeletonRows } from '../../components/ui/Skeleton';
 import * as pricingApi from '../../api/pricing.api';
 import type { AxisRatesRoom, RatePlan } from '../../api/pricing.api';
 import * as adminApi from '../../api/admin.api';
@@ -24,7 +23,7 @@ export function PricingPage() {
   const [checkIn, setCheckIn] = useState(todayStr());
   const [checkOut, setCheckOut] = useState(addDays(todayStr(), 2));
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ['axis-rates', resortId, checkIn, checkOut],
     queryFn: () => pricingApi.getAxisRates({ resortId, checkIn, checkOut }),
     enabled: checkOut > checkIn,
@@ -117,12 +116,12 @@ export function PricingPage() {
             <Field label="Check-out"><Input type="date" min={addDays(checkIn, 1)} value={checkOut} onChange={(e) => setCheckOut(e.target.value)} /></Field>
             {nights > 0 && <span className="pb-2 text-xs text-slate-400">{nights} night{nights === 1 ? '' : 's'}</span>}
           </div>
-          {isLoading ? (
-            <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-              <table className="w-full text-sm"><tbody><SkeletonRows rows={5} cols={5} /></tbody></table>
-            </div>
+          {isError ? (
+            <p role="alert" className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
+              Rates and availability could not be loaded from the property system. Please try again shortly.
+            </p>
           ) : (
-            <DataTable columns={cols} rows={rooms} rowKey={(r) => r.roomTypeId} empty="No rooms for this resort / date range." />
+            <DataTable columns={cols} rows={rooms} rowKey={(r) => r.roomTypeId} empty="No rooms for this resort / date range." loading={isLoading} />
           )}
           <p className="mt-3 text-xs text-slate-400">
             Read-only. Rate plans, per-date rates and restrictions (min-stay, CTA/CTD, stop-sell) come from CRS and cannot be edited here.

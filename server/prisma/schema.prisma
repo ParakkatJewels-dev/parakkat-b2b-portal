@@ -244,6 +244,9 @@ model User {
   bookings                Booking[]                 @relation("BookingAgent")
   supportTickets          SupportTicket[]           @relation("SupportTicketCreatedBy")
   supportMessages         SupportMessage[]          @relation("SupportMessageAuthor")
+  agentCreditLimits       AgentCreditLimit[]        @relation("AgentCreditLimitAgent")
+  agentCreditLimitUpdates AgentCreditLimit[]        @relation("AgentCreditLimitUpdatedBy")
+  catalogImages           CatalogImage[]
 
   @@index([agencyId])
   @@index([role])
@@ -341,8 +344,31 @@ model Agency {
   allotments               Allotment[]
   supportTickets           SupportTicket[]
   notifications            Notification[]
+  agentCreditLimits        AgentCreditLimit[]
 
   @@index([status])
+}
+
+// Per-agent, per-property credit cap set by admin or the agent's agency. Never above the agency's
+// tier credit limit (checked when saved, and again at booking time in case the tier was lowered).
+// No row for a resort = the agent is bounded only by the agency's limit there.
+model AgentCreditLimit {
+  id          String   @id @default(uuid())
+  agentId     String
+  agent       User     @relation("AgentCreditLimitAgent", fields: [agentId], references: [id], onDelete: Cascade)
+  agencyId    String
+  agency      Agency   @relation(fields: [agencyId], references: [id], onDelete: Cascade)
+  // Inventory-source resort reference (opaque, like Booking.resortId) + name snapshot.
+  resortId    String
+  resortName  String
+  creditLimit Decimal  @db.Decimal(14, 2)
+  updatedById String
+  updatedBy   User     @relation("AgentCreditLimitUpdatedBy", fields: [updatedById], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([agentId, resortId])
+  @@index([agencyId])
 }
 
 // Captures a self-service registration through to decision (projectScope.md §5).
@@ -557,6 +583,24 @@ model ChannelPolicy {
   createdAt  DateTime          @default(now())
 
   @@index([resortId, roomTypeId])
+}
+
+// Photos of properties and room types, added by admins. They exist only in this portal and are
+// never sent to the inventory source; resortId/roomTypeId are the source's codes.
+model CatalogImage {
+  id           String   @id @default(uuid())
+  resortId     String
+  roomTypeId   String? // null = a photo of the property itself
+  storageKey   String
+  contentType  String
+  sizeBytes    Int
+  position     Int // ascending; the first photo is the cover
+  uploadedById String
+  uploadedBy   User     @relation(fields: [uploadedById], references: [id])
+  createdAt    DateTime @default(now())
+
+  @@index([resortId, roomTypeId, position])
+  @@index([uploadedById])
 }
 
 // v3 §4.2 — a block of rooms reserved for a specific agency for a date range.

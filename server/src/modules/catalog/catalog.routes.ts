@@ -2,6 +2,7 @@ import { Router } from 'express';
 import { z } from 'zod';
 import { authenticate } from '../../middleware/auth';
 import { requireRole } from '../../middleware/rbac';
+import { uploadImage } from '../../middleware/upload';
 import { validate } from '../../middleware/validate';
 import { asyncHandler } from '../../utils/asyncHandler';
 import { availabilityQuerySchema } from '../booking/booking.schema';
@@ -59,6 +60,22 @@ catalogRouter.get(
 
 /**
  * @openapi
+ * /catalog/room-availability:
+ *   get:
+ *     summary: Live availability and agency price of one room type (AGENT/AGENCY)
+ *     tags: [Catalog]
+ *     security: [{ bearerAuth: [] }]
+ */
+catalogRouter.get(
+  '/room-availability',
+  authenticate,
+  requireRole('AGENT', 'AGENCY'),
+  validate({ query: availabilityQuerySchema.extend({ roomTypeId: z.string().min(1) }) }),
+  asyncHandler(catalogController.roomCheck),
+);
+
+/**
+ * @openapi
  * /catalog/axis-rates:
  *   get:
  *     summary: Admin read-through of CRS rate plans, occupancy & restrictions
@@ -84,3 +101,32 @@ catalogRouter.get(
   requireRole('ADMIN'),
   asyncHandler(catalogController.adminCatalog),
 );
+
+// --- Photos of properties and room types (portal only; never sent to the inventory source) ---
+const admin = [authenticate, requireRole('ADMIN')] as const;
+const imageBody = z.object({ resortId: z.string().min(1).max(100), roomTypeId: z.string().min(1).max(100).optional() });
+const imageParams = z.object({ id: z.string().uuid() });
+
+/**
+ * @openapi
+ * /catalog/images:
+ *   post:
+ *     summary: Add a photo to a property, or to a room type when roomTypeId is given (multipart, field "file") — ADMIN
+ *     tags: [Catalog]
+ *     security: [{ bearerAuth: [] }]
+ */
+catalogRouter.post('/images', ...admin, uploadImage, validate({ body: imageBody }), asyncHandler(catalogController.addImage));
+
+/**
+ * @openapi
+ * /catalog/images/{id}/cover:
+ *   post: { summary: Make a photo the cover — ADMIN, tags: [Catalog], security: [{ bearerAuth: [] }] }
+ */
+catalogRouter.post('/images/:id/cover', ...admin, validate({ params: imageParams }), asyncHandler(catalogController.makeCover));
+
+/**
+ * @openapi
+ * /catalog/images/{id}:
+ *   delete: { summary: Delete a photo — ADMIN, tags: [Catalog], security: [{ bearerAuth: [] }] }
+ */
+catalogRouter.delete('/images/:id', ...admin, validate({ params: imageParams }), asyncHandler(catalogController.deleteImage));

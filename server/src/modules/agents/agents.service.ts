@@ -60,7 +60,7 @@ export async function listAllAgents() {
   return rows.map(({ agency, ...a }) => ({ ...shape(a), agencyName: agency?.legalName ?? '—' }));
 }
 
-async function loadAgent(agentId: string, actor: AgentActor) {
+export async function loadAgent(agentId: string, actor: AgentActor) {
   const agent = await prisma.user.findUnique({ where: { id: agentId } });
   if (!agent || agent.role !== 'AGENT') throw ApiError.notFound('Agent not found');
   if (!actor.isAdmin && agent.agencyId !== actor.agencyId) throw ApiError.notFound('Agent not found');

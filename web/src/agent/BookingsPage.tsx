@@ -1,12 +1,15 @@
-import { useState, useMemo } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '../lib/router';
 import { AppShell } from '../components/layout/AppShell';
 import { SkeletonTable } from '../components/ui/Skeleton';
 import { Badge, inr, type Tone } from '../components/ui/kit';
 import { Icons } from '../components/layout/icons';
+import { Pagination } from '../components/ui/Pagination';
+import { usePage } from '../hooks/usePage';
 import * as bookingApi from '../api/booking.api';
 import type { Booking, BookingState } from '../types/booking';
+import { formatDate } from '../shared/format';
 
 const STATE_TONE: Record<BookingState, Tone> = {
   DRAFT: 'slate',
@@ -26,7 +29,16 @@ export function BookingsPage() {
   const queryClient = useQueryClient();
   const [activeTab, setActiveTab] = useState<TabFilter>('ALL');
   
-  const { data, isLoading } = useQuery({ queryKey: ['bookings'], queryFn: bookingApi.listBookings });
+  const [page, setPage] = usePage(activeTab);
+  const query: bookingApi.BookingListQuery = {
+    page,
+    category: activeTab === 'ALL' ? undefined : (activeTab.toLowerCase() as Lowercase<Exclude<TabFilter, 'ALL'>>),
+  };
+  const { data, isLoading } = useQuery({
+    queryKey: ['bookings', 'mine', query],
+    queryFn: () => bookingApi.listBookings(query),
+    placeholderData: keepPreviousData,
+  });
 
   const refreshAll = () => {
     ['bookings', 'balance', 'invoices', 'agency-summary', 'agent-summary'].forEach((k) =>
@@ -38,38 +50,14 @@ export function BookingsPage() {
 
   const busy = payMutation.isPending || cancelMutation.isPending;
 
-  // Filter logic
-  const filteredItems = useMemo(() => {
-    if (!data?.items) return [];
-    return data.items.filter((b: Booking) => {
-      if (activeTab === 'ALL') return true;
-      if (activeTab === 'PENDING') return ['DRAFT', 'AWAITING_PAYMENT', 'COMMIT_FAILED'].includes(b.state);
-      if (activeTab === 'CONFIRMED') return ['CONFIRMED_ON_CREDIT', 'PAID', 'CONFIRMED', 'COMMITTED'].includes(b.state);
-      if (activeTab === 'CANCELLED') return ['CANCELLED', 'EXPIRED'].includes(b.state);
-      return true;
-    });
-  }, [data?.items, activeTab]);
-
-  // Tab count utilities
-  const counts = useMemo(() => {
-    if (!data?.items) return { ALL: 0, PENDING: 0, CONFIRMED: 0, CANCELLED: 0 };
-    return data.items.reduce(
-      (acc, b: Booking) => {
-        acc.ALL += 1;
-        if (['DRAFT', 'AWAITING_PAYMENT', 'COMMIT_FAILED'].includes(b.state)) acc.PENDING += 1;
-        else if (['CONFIRMED_ON_CREDIT', 'PAID', 'CONFIRMED', 'COMMITTED'].includes(b.state)) acc.CONFIRMED += 1;
-        else if (['CANCELLED', 'EXPIRED'].includes(b.state)) acc.CANCELLED += 1;
-        return acc;
-      },
-      { ALL: 0, PENDING: 0, CONFIRMED: 0, CANCELLED: 0 }
-    );
-  }, [data?.items]);
+  const items = data?.items ?? [];
+  const counts = data?.counts;
 
   const tabs: { key: TabFilter; label: string; count: number }[] = [
-    { key: 'ALL', label: 'All Bookings', count: counts.ALL },
-    { key: 'PENDING', label: 'Pending', count: counts.PENDING },
-    { key: 'CONFIRMED', label: 'Confirmed', count: counts.CONFIRMED },
-    { key: 'CANCELLED', label: 'Cancelled', count: counts.CANCELLED },
+    { key: 'ALL', label: 'All Bookings', count: counts?.all ?? 0 },
+    { key: 'PENDING', label: 'Pending', count: counts?.pending ?? 0 },
+    { key: 'CONFIRMED', label: 'Confirmed', count: (counts?.upcoming ?? 0) + (counts?.completed ?? 0) },
+    { key: 'CANCELLED', label: 'Cancelled', count: counts?.cancelled ?? 0 },
   ];
 
   return (
@@ -116,8 +104,8 @@ export function BookingsPage() {
       {data && (
         <>
           {/* MOBILE VIEWPORTS: Render responsive card list */}
-          <div className="lg:hidden space-y-4 pb-20">
-            {filteredItems.map((b: Booking) => (
+          <div className="lg:hidden space-y-4">
+            {items.map((b: Booking) => (
               <div key={b.id} className="rounded-2xl border border-slate-200/50 bg-white dark:border-slate-800/40 p-4 space-y-3.5 shadow-sm transition hover:shadow-md">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
@@ -131,7 +119,7 @@ export function BookingsPage() {
                   <div>
                     <span className="text-[10px] uppercase font-bold text-slate-400">Stay Dates</span>
                     <div className="font-medium text-slate-700 dark:text-slate-300 mt-0.5">
-                      {b.checkIn.slice(0, 10)} <span className="text-slate-400 font-normal">→</span> {b.checkOut.slice(0, 10)}
+                      {formatDate(b.checkIn)} <span className="text-slate-400 font-normal">→</span> {formatDate(b.checkOut)}
                     </div>
                     <div className="text-[10px] text-slate-400 mt-0.5">{b.nights} night{b.nights === 1 ? '' : 's'}</div>
                   </div>
@@ -167,7 +155,7 @@ export function BookingsPage() {
               </div>
             ))}
 
-            {filteredItems.length === 0 && (
+            {items.length === 0 && (
               <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-900/40 p-12 text-center text-sm text-slate-455 dark:text-slate-500">
                 <Icons.bookings className="h-8 w-8 mx-auto text-slate-305 mb-2" />
                 No bookings found for this filter.
@@ -188,7 +176,7 @@ export function BookingsPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800/40">
-                {filteredItems.map((b: Booking) => (
+                {items.map((b: Booking) => (
                   <tr key={b.id} className="hover:bg-slate-50/40 dark:hover:bg-slate-800/10 transition-colors">
                     <td className="px-5 py-4">
                       <div className="font-semibold text-slate-800 dark:text-slate-200">{b.resortName}</div>
@@ -196,7 +184,7 @@ export function BookingsPage() {
                     </td>
                     <td className="px-5 py-4">
                       <div className="font-medium text-slate-700 dark:text-slate-350">
-                        {b.checkIn} <span className="text-slate-300 font-normal">→</span> {b.checkOut}
+                        {formatDate(b.checkIn)} <span className="text-slate-300 font-normal">→</span> {formatDate(b.checkOut)}
                       </div>
                       <div className="text-[10px] text-slate-400 mt-0.5">{b.nights} night(s)</div>
                     </td>
@@ -231,7 +219,7 @@ export function BookingsPage() {
                   </tr>
                 ))}
 
-                {filteredItems.length === 0 && (
+                {items.length === 0 && (
                   <tr>
                     <td colSpan={5} className="px-5 py-16 text-center text-slate-400 dark:text-slate-500">
                       <Icons.bookings className="h-8 w-8 mx-auto text-slate-300 dark:text-slate-700 mb-2" />
@@ -242,6 +230,7 @@ export function BookingsPage() {
               </tbody>
             </table>
           </div>
+          <Pagination page={page} pageSize={data.pageSize} total={data.total} onPage={setPage} />
         </>
       )}
     </AppShell>

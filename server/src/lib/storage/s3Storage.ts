@@ -50,6 +50,14 @@ export class S3Storage implements StorageProvider {
     return presign(this.client, command, { expiresIn: expirySeconds });
   }
 
+  async getSignedUrls(keys: string[], expirySeconds = 300): Promise<Map<string, string>> {
+    const urls = await Promise.allSettled(keys.map((key) => this.getSignedUrl(key, expirySeconds)));
+    return new Map(keys.flatMap((key, i) => {
+      const url = urls[i];
+      return url.status === 'fulfilled' ? [[key, url.value] as const] : [];
+    }));
+  }
+
   async delete(key: string): Promise<void> {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
   }

@@ -4,11 +4,25 @@
  * shape instead of an empty placeholder.
  */
 export function Skeleton({ className = '', style }: { className?: string; style?: React.CSSProperties }) {
-  return <div style={style} className={`animate-pulse rounded-md bg-slate-200/80 ${className}`} />;
+  return <div style={style} className={`animate-pulse rounded-md bg-black/[0.08] dark:bg-white/[0.09] ${className}`} />;
 }
 
 export function SkeletonCircle({ className = 'h-9 w-9' }: { className?: string }) {
-  return <div className={`animate-pulse rounded-full bg-slate-200/80 ${className}`} />;
+  return <div className={`animate-pulse rounded-full bg-black/[0.08] dark:bg-white/[0.09] ${className}`} />;
+}
+
+/** Lines of a short list, e.g. inside a dialog or a card. */
+export function SkeletonLines({ rows = 4 }: { rows?: number }) {
+  return (
+    <div role="status" aria-label="Loading" className="space-y-4 py-3">
+      {Array.from({ length: rows }, (_, i) => (
+        <div key={i} className="flex items-center justify-between gap-6">
+          <Skeleton className={`h-4 ${i % 2 ? 'w-2/5' : 'w-1/2'}`} />
+          <Skeleton className="h-4 w-20" />
+        </div>
+      ))}
+    </div>
+  );
 }
 
 /** A row of KPI stat tiles. */

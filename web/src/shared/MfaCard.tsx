@@ -4,6 +4,7 @@ import { useAuth } from '../hooks/useAuth';
 import * as mfaApi from '../api/mfa.api';
 import * as authApi from '../api/auth.api';
 import { useAuthStore } from '../store/authStore';
+import { AlertMessage } from '../components/ui/AlertMessage';
 
 type Mode = 'idle' | 'totp' | 'email';
 
@@ -78,8 +79,8 @@ export function MfaCard() {
         </Badge>
       </div>
 
-      {notice && <p className="mb-3 rounded-lg bg-green-50 px-3 py-2 text-xs font-medium text-green-700">{notice}</p>}
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-xs font-medium text-red-700">{error}</p>}
+      <AlertMessage type="success" message={notice} onClose={() => setNotice(null)} />
+      <AlertMessage message={error} onClose={() => setError(null)} />
 
       {/* Enabled → allow disable */}
       {user.mfaEnabled && mode === 'idle' && (

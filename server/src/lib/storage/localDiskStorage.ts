@@ -35,6 +35,14 @@ export class LocalDiskStorage implements StorageProvider {
     return `local://${key}?expires=${expiresAt}&token=${token}`;
   }
 
+  async getSignedUrls(keys: string[], expirySeconds = 300): Promise<Map<string, string>> {
+    const urls = await Promise.allSettled(keys.map((key) => this.getSignedUrl(key, expirySeconds)));
+    return new Map(keys.flatMap((key, i) => {
+      const url = urls[i];
+      return url.status === 'fulfilled' ? [[key, url.value] as const] : [];
+    }));
+  }
+
   async delete(key: string): Promise<void> {
     const filePath = resolveSafePath(key);
     await fs.rm(filePath, { force: true });

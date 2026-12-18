@@ -3,16 +3,18 @@ import { Link } from '../lib/router';
 import { AppShell } from '../components/layout/AppShell';
 import { Badge, PageHeader, inr, type Tone } from '../components/ui/kit';
 import { CountUp } from '../components/ui/CountUp';
-import { StatusDonut, TrendChart } from '../components/dashboard/charts';
+import { StatusDonut, TrendChart } from '../components/dashboard/lazyCharts';
 import { SkeletonStats, SkeletonChart, SkeletonTable } from '../components/ui/Skeleton';
 import * as dashboardApi from '../api/dashboard.api';
 import type { BookingState } from '../types/booking';
 import { Icons } from '../components/layout/icons';
+import { PiEyeBold, PiMagnifyingGlassBold, PiPlusBold } from 'react-icons/pi';
+import { formatDate } from '../shared/format';
 
 const QUICK_ACTIONS = [
-  { label: 'New Booking', to: '/book', primary: true },
-  { label: 'Search Resorts', to: '/book' },
-  { label: 'View My Bookings', to: '/agent/bookings' },
+  { label: 'New Booking', to: '/book', primary: true, Icon: PiPlusBold },
+  { label: 'Search Resorts', to: '/book', Icon: PiMagnifyingGlassBold },
+  { label: 'View My Bookings', to: '/agent/bookings', Icon: PiEyeBold },
 ];
 
 const STATE_TONE: Record<string, Tone> = {
@@ -38,16 +40,16 @@ const KPI_ICONS: Record<string, keyof typeof Icons> = {
 };
 
 const KPI_COLORS: Record<string, { bg: string; text: string; iconBg: string }> = {
-  'My Bookings': { bg: 'bg-blue-50/50 dark:bg-blue-950/20', text: 'text-blue-600 dark:text-blue-400', iconBg: 'bg-blue-100 dark:bg-blue-900/40' },
-  "Today's Bookings": { bg: 'bg-sky-50/50 dark:bg-sky-950/20', text: 'text-sky-600 dark:text-sky-400', iconBg: 'bg-sky-100 dark:bg-sky-900/40' },
-  'Upcoming Check-ins': { bg: 'bg-violet-50/50 dark:bg-violet-950/20', text: 'text-violet-600 dark:text-violet-400', iconBg: 'bg-violet-100 dark:bg-violet-900/40' },
-  'Confirmed': { bg: 'bg-green-50/50 dark:bg-green-950/20', text: 'text-green-600 dark:text-green-400', iconBg: 'bg-green-100 dark:bg-green-900/40' },
-  'Pending': { bg: 'bg-amber-50/50 dark:bg-amber-950/20', text: 'text-amber-600 dark:text-amber-400', iconBg: 'bg-amber-100 dark:bg-amber-900/40' },
-  'Cancelled': { bg: 'bg-red-50/50 dark:bg-red-950/20', text: 'text-red-600 dark:text-red-400', iconBg: 'bg-red-100 dark:bg-red-900/40' },
-  'Booking Value': { bg: 'bg-emerald-50/50 dark:bg-emerald-950/20', text: 'text-emerald-600 dark:text-emerald-400', iconBg: 'bg-emerald-100 dark:bg-emerald-900/40' },
+  'My Bookings': { bg: '', text: 'text-[var(--muted)]', iconBg: 'bg-[var(--inner)]' },
+  "Today's Bookings": { bg: '', text: 'text-[var(--muted)]', iconBg: 'bg-[var(--inner)]' },
+  'Upcoming Check-ins': { bg: '', text: 'text-[var(--muted)]', iconBg: 'bg-[var(--inner)]' },
+  'Confirmed': { bg: '', text: 'text-[var(--muted)]', iconBg: 'bg-[var(--inner)]' },
+  'Pending': { bg: '', text: 'text-[var(--muted)]', iconBg: 'bg-[var(--inner)]' },
+  'Cancelled': { bg: '', text: 'text-[var(--muted)]', iconBg: 'bg-[var(--inner)]' },
+  'Booking Value': { bg: '', text: 'text-[var(--muted)]', iconBg: 'bg-[var(--inner)]' },
 };
 
-const lift = 'transition-all duration-300 hover:-translate-y-1 hover:shadow-lg';
+const lift = 'transition-colors';
 
 export function AgentDashboard() {
   const { data, isLoading, isError } = useQuery({
@@ -94,13 +96,11 @@ export function AgentDashboard() {
           <div className="hidden xl:flex flex-col gap-6">
             
             {/* Welcome Banner Card (Spacious layout) */}
-            <div className="animate-fade-up bg-gradient-to-r from-blue-600 to-indigo-700 dark:from-slate-800 dark:to-indigo-950 rounded-3xl p-6 text-white shadow-md relative overflow-hidden">
-              <div className="absolute right-0 top-0 translate-x-8 -translate-y-8 w-64 h-64 bg-white/10 rounded-full blur-2xl pointer-events-none" />
-              <div className="absolute left-1/3 bottom-0 translate-y-12 w-48 h-48 bg-blue-500/20 rounded-full blur-2xl pointer-events-none" />
+            <div className="animate-fade-up bg-[var(--accent-fill)] rounded-[28px] p-6 text-[#151515] relative overflow-hidden">
               
               <div className="relative z-10">
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Welcome Back!</h1>
-                <p className="mt-1.5 text-blue-100 max-w-xl text-sm sm:text-base">
+                <h1 className="text-[28px] leading-tight">Welcome Back!</h1>
+                <p className="mt-1.5 text-[#151515]/70 max-w-xl text-sm sm:text-base">
                   Easily search resorts, complete bookings instantly, and manage your clients&apos; stays from one place.
                 </p>
                 
@@ -109,12 +109,13 @@ export function AgentDashboard() {
                     <Link
                       key={a.label}
                       to={a.to}
-                      className={`rounded-xl px-4 py-2.5 text-xs sm:text-sm font-semibold transition-all shadow-sm active:scale-95 ${
+                      className={`inline-flex items-center gap-2 rounded-full px-5 py-2.5 text-sm transition-colors active:scale-[0.98] ${
                         a.primary
-                          ? 'bg-white text-blue-700 hover:bg-blue-50 hover:shadow-md'
-                          : 'bg-white/15 text-white hover:bg-white/25 border border-white/20'
+                          ? 'border border-[#151515]/35 bg-[#fff] text-[#151515] hover:border-[#151515]/60 hover:bg-[#f7f7f2]'
+                          : 'border border-[#151515]/40 bg-black/10 text-[#151515] hover:border-[#151515]/60 hover:bg-black/15'
                       }`}
                     >
+                      <a.Icon className="h-4 w-4" aria-hidden />
                       {a.label}
                     </Link>
                   ))}
@@ -131,12 +132,12 @@ export function AgentDashboard() {
                 return (
                   <div
                     key={k.label}
-                    className={`animate-fade-up glass-card rounded-2xl p-5 border border-slate-200/50 dark:border-slate-800/30 flex items-center justify-between ${colors.bg} ${lift}`}
+                    className={`animate-fade-up glass-card rounded-[22px] p-5 flex items-center justify-between ${colors.bg} ${lift}`}
                     style={{ animationDelay: `${i * 45}ms` }}
                   >
                     <div className="flex-1 min-w-0">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">{k.label}</span>
-                      <div className="mt-1 text-2xl font-extrabold text-slate-800 dark:text-white truncate">
+                      <span className="text-sm text-[var(--muted)]">{k.label}</span>
+                      <div className="mt-3 truncate text-[28px] font-bold leading-none tabular-nums text-[var(--ink)]">
                         <CountUp to={k.to} format={k.fmt} />
                       </div>
                       {k.hint && <div className="mt-0.5 text-[10px] text-slate-400 dark:text-slate-500 truncate">{k.hint}</div>}
@@ -197,9 +198,9 @@ export function AgentDashboard() {
                         <div className="font-semibold text-slate-800 dark:text-slate-200">{b.resortName}</div>
                         <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{b.roomTypeName}</div>
                         <div className="text-xs text-slate-400 dark:text-slate-500 mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                          <span className="font-medium">{b.checkIn.slice(0, 10)}</span>
+                          <span className="font-medium">{formatDate(b.checkIn)}</span>
                           <span className="text-slate-300">→</span>
-                          <span className="font-medium">{b.checkOut.slice(0, 10)}</span>
+                          <span className="font-medium">{formatDate(b.checkOut)}</span>
                         </div>
                       </div>
                     </div>
@@ -229,13 +230,11 @@ export function AgentDashboard() {
             <div className="lg:col-span-2 space-y-6">
               
               {/* Compact Welcome Banner */}
-              <div className="animate-fade-up bg-gradient-to-r from-blue-600 to-indigo-700 dark:from-slate-800 dark:to-indigo-950 rounded-2xl p-5 text-white shadow-xs relative overflow-hidden">
-                <div className="absolute right-0 top-0 translate-x-8 -translate-y-8 w-64 h-64 bg-white/10 rounded-full blur-2xl pointer-events-none" />
-                <div className="absolute left-1/3 bottom-0 translate-y-12 w-48 h-48 bg-blue-500/20 rounded-full blur-2xl pointer-events-none" />
+              <div className="animate-fade-up bg-[var(--accent-fill)] rounded-[24px] p-5 text-[#151515] relative overflow-hidden">
                 
                 <div className="relative z-10">
-                  <h1 className="text-xl sm:text-2xl font-bold tracking-tight">Welcome Back!</h1>
-                  <p className="mt-1 text-blue-100 text-xs sm:text-sm max-w-xl">
+                  <h1 className="text-2xl leading-tight">Welcome Back!</h1>
+                  <p className="mt-1 text-[#151515]/70 text-xs sm:text-sm max-w-xl">
                     Search resorts, secure instant bookings, and track client stays seamlessly.
                   </p>
                   
@@ -244,12 +243,13 @@ export function AgentDashboard() {
                       <Link
                         key={a.label}
                         to={a.to}
-                        className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-all shadow-xs active:scale-95 ${
+                        className={`inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs transition-colors active:scale-[0.98] ${
                           a.primary
-                            ? 'bg-white text-blue-700 hover:bg-blue-50 hover:shadow-sm'
-                            : 'bg-white/15 text-white hover:bg-white/25 border border-white/20'
+                            ? 'border border-[#151515]/35 bg-[#fff] text-[#151515] hover:border-[#151515]/60 hover:bg-[#f7f7f2]'
+                            : 'border border-[#151515]/40 bg-black/10 text-[#151515] hover:border-[#151515]/60 hover:bg-black/15'
                         }`}
                       >
+                        <a.Icon className="h-3.5 w-3.5" aria-hidden />
                         {a.label}
                       </Link>
                     ))}
@@ -268,12 +268,12 @@ export function AgentDashboard() {
                   return (
                     <div
                       key={k.label}
-                      className={`animate-fade-up glass-card rounded-xl p-4 border border-slate-200/50 dark:border-slate-800/30 flex items-center justify-between ${colors.bg} ${lift} ${isSpend ? 'col-span-2 sm:col-span-1' : ''}`}
+                      className={`animate-fade-up glass-card rounded-[20px] p-4 flex items-center justify-between ${colors.bg} ${lift} ${isSpend ? 'col-span-2 sm:col-span-1' : ''}`}
                       style={{ animationDelay: `${i * 35}ms` }}
                     >
                       <div className="flex-1 min-w-0">
-                        <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500">{k.label}</span>
-                        <div className="mt-0.5 text-xl font-extrabold text-slate-800 dark:text-white truncate">
+                        <span className="text-sm text-[var(--muted)]">{k.label}</span>
+                        <div className="mt-2 truncate text-2xl font-bold leading-none tabular-nums text-[var(--ink)]">
                           <CountUp to={k.to} format={k.fmt} />
                         </div>
                         {k.hint && <div className="mt-0.5 text-[9px] text-slate-400 dark:text-slate-500 truncate">{k.hint}</div>}
@@ -343,7 +343,7 @@ export function AgentDashboard() {
                       
                       <div className="mt-3 flex items-center justify-between pt-2.5 border-t border-slate-100 dark:border-slate-800/30">
                         <div className="text-[10px] text-slate-400 dark:text-slate-500 font-medium">
-                          {b.checkIn.slice(5, 10)} to {b.checkOut.slice(5, 10)}
+                          {formatDate(b.checkIn, { year: false })} to {formatDate(b.checkOut, { year: false })}
                         </div>
                         <div className="flex items-center gap-2">
                           <span className="font-extrabold text-slate-800 dark:text-white">{inr(b.agencyPrice)}</span>

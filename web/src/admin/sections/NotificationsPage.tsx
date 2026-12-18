@@ -4,6 +4,7 @@ import { AppShell } from '../../components/layout/AppShell';
 import { Button, Field, Input, PageHeader, Tabs } from '../../components/ui/kit';
 import { NotificationInbox } from '../../shared/NotificationInbox';
 import * as notificationApi from '../../api/notification.api';
+import { AlertMessage } from '../../components/ui/AlertMessage';
 
 export function NotificationsPage() {
   const qc = useQueryClient();
@@ -32,11 +33,11 @@ export function NotificationsPage() {
 
       {tab === 'broadcast' && (
         <div className="max-w-2xl space-y-3">
-          {sent !== null && (
-            <p className="rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">
-              Broadcast delivered to {sent} active agenc{sent === 1 ? 'y' : 'ies'}.
-            </p>
-          )}
+          <AlertMessage
+            type="success"
+            message={sent !== null && `Broadcast delivered to ${sent} active agenc${sent === 1 ? 'y' : 'ies'}.`}
+            onClose={() => setSent(null)}
+          />
           <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
             <Field label="Subject"><Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Monsoon Special — 20% off all resorts" /></Field>
             <Field label="Message">

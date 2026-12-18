@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { composeFromNightly, priceRoomFromAxis, pricePlansFromAxis, priceDayUseFromAxis } from '../../../src/modules/pricing/pricing.service';
+import { agencyPriceLines, composeFromNightly, priceRoomFromAxis, pricePlansFromAxis, priceDayUseFromAxis } from '../../../src/modules/pricing/pricing.service';
 import type { RoomTypeRates } from '../../../src/lib/inventory/inventory.types';
 
 const cfg = {
@@ -35,6 +35,46 @@ describe('composeFromNightly (CRS-sourced pricing)', () => {
     const c = composeFromNightly([4500, 4500], 'EP', cfg, { adults: 3, children: 0, extraBeds: 0 }, 10);
     expect(c.roomChargeTotal).toBe(11700);
     expect(c.agencyPrice).toBe(12870);
+  });
+
+  it('builds agency price lines that add up exactly to the agency price', () => {
+    // 2 nights, 3 adults + 1 extra bed (max 4), 21% markup (odd numbers to force rounding).
+    const c = composeFromNightly([4500, 5175], 'EP', cfg, { adults: 3, children: 0, extraBeds: 1 }, 21);
+    const lines = agencyPriceLines(c);
+    expect(lines.map((l) => l.label)).toEqual(['Room rate', 'Extra adult (1)', 'Extra bed (1)']);
+    const sum = Math.round(lines.reduce((s, l) => s + l.amount, 0) * 100) / 100;
+    expect(sum).toBe(c.agencyPrice);
+    // Lines are marked-up amounts: none equals the net room charge.
+    expect(lines[0].amount).not.toBe(9675);
+  });
+
+  it('charges a child older than 4 at the adult rate', () => {
+    // 2 adults + a 7-year-old: the child pays as an extra adult (1350), not the child rate (675).
+    const c = composeFromNightly([4500], 'EP', cfg, { adults: 2, children: 1, extraBeds: 0, childAges: [7] }, 0);
+    expect(c.perNight.extraAdults).toBe(1);
+    expect(c.perNight.extraAdultAmount).toBe(1350);
+    expect(c.perNight.childAmount).toBe(0);
+    expect(c.roomChargeTotal).toBe(5850);
+  });
+
+  it('keeps the child rate for children aged 4 and under', () => {
+    const c = composeFromNightly([4500], 'EP', cfg, { adults: 2, children: 1, extraBeds: 0, childAges: [4] }, 0);
+    expect(c.perNight.extraAdults).toBe(0);
+    expect(c.perNight.childAmount).toBe(675);
+    expect(c.roomChargeTotal).toBe(5175);
+  });
+
+  it('only charges the older children of a mixed group as adults', () => {
+    // 1 adult + ages [3, 9]: the 9-year-old fills the second base place, the 3-year-old pays the child rate.
+    const c = composeFromNightly([4500], 'EP', cfg, { adults: 1, children: 2, extraBeds: 0, childAges: [3, 9] }, 0);
+    expect(c.perNight.extraAdults).toBe(0);
+    expect(c.perNight.childAmount).toBe(675);
+    expect(c.roomChargeTotal).toBe(5175);
+  });
+
+  it('still applies the room limits to older children as children', () => {
+    // maxAdults is 3: three adults + a 10-year-old is allowed (the child is not an adult for the limit).
+    expect(() => composeFromNightly([4500], 'EP', cfg, { adults: 3, children: 1, extraBeds: 0, childAges: [10] }, 0)).not.toThrow();
   });
 
   it('rejects occupancy above the room maximum', () => {

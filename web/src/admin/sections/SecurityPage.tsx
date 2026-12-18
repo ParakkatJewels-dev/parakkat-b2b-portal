@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '../../components/layout/AppShell';
 import { Badge, Button, DataTable, PageHeader, Tabs, Toggle, type Column } from '../../components/ui/kit';
-import { SkeletonRows } from '../../components/ui/Skeleton';
 import * as securityApi from '../../api/security.api';
 import * as settingsApi from '../../api/settings.api';
 import type { SecuritySettings } from '../../api/settings.api';
@@ -83,19 +82,9 @@ export function SecurityPage() {
         onChange={setTab}
       />
 
-      {tab === 'sessions' &&
-        (sessionsQ.isLoading ? (
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><table className="w-full text-sm"><tbody><SkeletonRows rows={6} cols={6} /></tbody></table></div>
-        ) : (
-          <DataTable columns={sessionCols} rows={sessionsQ.data ?? []} rowKey={(s) => s.id} empty="No active sessions." />
-        ))}
+      {tab === 'sessions' && <DataTable columns={sessionCols} rows={sessionsQ.data ?? []} rowKey={(s) => s.id} empty="No active sessions." loading={sessionsQ.isLoading} />}
 
-      {tab === 'failed' &&
-        (failedQ.isLoading ? (
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white"><table className="w-full text-sm"><tbody><SkeletonRows rows={5} cols={4} /></tbody></table></div>
-        ) : (
-          <DataTable columns={failedCols} rows={failedQ.data ?? []} rowKey={(f) => f.email} empty="No failed login attempts recorded." />
-        ))}
+      {tab === 'failed' && <DataTable columns={failedCols} rows={failedQ.data ?? []} rowKey={(f) => f.email} empty="No failed login attempts recorded." loading={failedQ.isLoading} />}
 
       {tab === 'policy' && p && (
         <div className="grid max-w-3xl gap-3 lg:grid-cols-2">

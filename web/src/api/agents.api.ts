@@ -91,3 +91,48 @@ export async function forceLogoutAgent(id: string): Promise<{ ok: boolean }> {
 export async function deleteAgent(id: string): Promise<{ deleted: boolean }> {
   return (await httpClient.delete(`/agents/${id}`)).data;
 }
+
+/** An agent's per-property credit caps, bounded by the agency's tier credit limit. */
+export interface AgentCreditOverview {
+  agentId: string;
+  agencyId: string;
+  paymentMode: 'CREDIT' | 'PREPAY' | null;
+  tierLimit: number;
+  resorts: {
+    resortId: string;
+    resortName: string;
+    location: string;
+    /** null = no cap for this property; only the agency's limit applies. */
+    creditLimit: number | null;
+    /** What the agent currently owes on credit at this property. */
+    used: number;
+  }[];
+}
+
+export async function getAgentCreditLimits(id: string): Promise<AgentCreditOverview> {
+  return (await httpClient.get(`/agents/${id}/credit-limits`)).data;
+}
+
+export async function setAgentCreditLimits(
+  id: string,
+  limits: { resortId: string; creditLimit: number | null }[],
+): Promise<AgentCreditOverview> {
+  return (await httpClient.put(`/agents/${id}/credit-limits`, { limits })).data;
+}
+
+/** Agency dashboard: per property, what the agency owes and each agent's cap and usage there. */
+export interface AgencyCreditByProperty {
+  paymentMode: 'CREDIT' | 'PREPAY' | null;
+  tierLimit: number;
+  resorts: {
+    resortId: string;
+    resortName: string;
+    location: string;
+    owed: number;
+    agents: { agentId: string; label: string; limit: number; owed: number }[];
+  }[];
+}
+
+export async function getAgencyCreditByProperty(): Promise<AgencyCreditByProperty> {
+  return (await httpClient.get('/agents/credit-by-property')).data;
+}

@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from '../lib/router';
 import * as authApi from '../api/auth.api';
 import { useAuth } from '../hooks/useAuth';
+import { AlertMessage } from '../components/ui/AlertMessage';
 
 interface VerifyLocationState {
   mfaPendingToken: string;
@@ -62,7 +63,7 @@ export function MfaVerifyPage() {
           placeholder="000000"
         />
 
-        {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
+        <AlertMessage message={error} onClose={() => setError(null)} />
 
         <button
           type="submit"
@@ -158,7 +159,7 @@ export function MfaSetupPage() {
           placeholder="000000"
         />
 
-        {error && <p className="mb-4 text-sm text-red-600">{error}</p>}
+        <AlertMessage message={error} onClose={() => setError(null)} />
 
         <button
           type="submit"

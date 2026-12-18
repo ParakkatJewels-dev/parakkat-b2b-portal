@@ -1,5 +1,6 @@
 import { env } from '../../config/env';
 import { MockInventoryClient } from './mockInventory';
+import { HotsoftInventoryClient } from './hotsoftInventory';
 import type { InventoryClient } from './inventory.types';
 
 export type {
@@ -15,6 +16,7 @@ export type {
   ReservationRoom,
   Resort,
   Restrictions,
+  RoomSourceDetails,
   RoomTypeAvailability,
   RoomTypeRates,
   StayType,
@@ -23,7 +25,8 @@ export type {
 let instance: InventoryClient | undefined;
 
 /**
- * Hotel inventory source. `mock` is the in-memory dev catalogue; `crs` will be
+ * Hotel inventory source. `mock` is the in-memory dev catalogue; `hotsoft` reads properties,
+ * rooms, tariffs and live availability from HotSoft (read-only, booking blocked); `crs` will be
  * the hotel's CRS once its API documentation arrives (docs/CRS-API-REQUIREMENTS.md
  * is the request we sent them). Selecting `crs` before the client exists fails
  * loudly here rather than pretending to work.
@@ -35,7 +38,19 @@ export function getInventoryClient(): InventoryClient {
         'INVENTORY_PROVIDER=crs — the CRS inventory client is not implemented yet (waiting on CRS API docs); use INVENTORY_PROVIDER=mock',
       );
     }
-    instance = new MockInventoryClient();
+    if (env.INVENTORY_PROVIDER === 'hotsoft') {
+      if (!env.HOTSOFT_BASE_URL || !env.HOTSOFT_API_KEY) {
+        throw new Error('INVENTORY_PROVIDER=hotsoft needs HOTSOFT_BASE_URL and HOTSOFT_API_KEY in server/.env');
+      }
+      instance = new HotsoftInventoryClient({
+        baseUrl: env.HOTSOFT_BASE_URL,
+        apiKey: env.HOTSOFT_API_KEY,
+        timeoutMs: env.HOTSOFT_TIMEOUT_MS,
+        cacheTtlMs: env.AVAILABILITY_CACHE_TTL_SECONDS * 1000,
+      });
+    } else {
+      instance = new MockInventoryClient();
+    }
   }
   return instance;
 }

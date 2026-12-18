@@ -1,12 +1,17 @@
 import { type FormEvent, useEffect, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from '../lib/router';
 import { AppShell } from '../components/layout/AppShell';
 import { Icons } from '../components/layout/icons';
-import { SkeletonRows } from '../components/ui/Skeleton';
+import { Pagination } from '../components/ui/Pagination';
+import { SkeletonLines, SkeletonRows } from '../components/ui/Skeleton';
+import { useDebounced, usePage } from '../hooks/usePage';
 import * as adminApi from '../api/admin.api';
 import type { Agency, CreateAgencyInput } from '../types/admin';
 import { formatPaymentTerms } from '../shared/format';
+import * as agentsApi from '../api/agents.api';
+import { AgentCreditLimitsModal } from '../shared/AgentCreditLimitsModal';
+import { AlertMessage } from '../components/ui/AlertMessage';
 
 type Tab = 'agencies' | 'pending';
 
@@ -59,12 +64,15 @@ export function AgencyManagementPage() {
             Pending Registrations
           </button>
         </div>
-        <button onClick={() => setShowCreate(true)} className="flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-sm font-bold text-white shadow-xs active:scale-95 transition-all">
-          <Icons.agencies className="h-4 w-4" /> Create Agency
-        </button>
+        {/* Hidden while the create form is already open above. */}
+        {!showCreate && (
+          <button onClick={() => setShowCreate(true)} className="flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-sm font-bold text-white shadow-xs active:scale-95 transition-all">
+            <Icons.agencies className="h-4 w-4" /> Create Agency
+          </button>
+        )}
       </div>
 
-      {error && <p className="mb-3 rounded-lg bg-red-50 dark:bg-red-950/20 px-3 py-2 text-sm text-red-700 dark:text-red-400">{error}</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
 
       {tab === 'agencies' ? <AgenciesTab onError={setError} /> : <PendingTab onError={setError} />}
     </AppShell>
@@ -87,10 +95,12 @@ type TypeFilter = 'all' | 'standard' | 'independent';
 
 function AgenciesTab({ onError }: { onError: (m: string | null) => void }) {
   const queryClient = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ['agencies'], queryFn: adminApi.listAgencies });
   const [confirmDelete, setConfirmDelete] = useState<Agency | null>(null);
   const [editingCommercial, setEditingCommercial] = useState<Agency | null>(null);
+  const [creditAgency, setCreditAgency] = useState<Agency | null>(null);
   const [activeMenuId, setActiveMenuId] = useState<string | null>(null);
+  // Row menus are fixed on screen under their button, so a horizontally scrolling table never clips them.
+  const [menuPos, setMenuPos] = useState<{ top: number; right: number } | null>(null);
 
   const [searchParams] = useSearchParams();
   const [search, setSearch] = useState(searchParams.get('search') ?? '');
@@ -103,6 +113,20 @@ function AgenciesTab({ onError }: { onError: (m: string | null) => void }) {
   }, [searchParams]);
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
+  const settledSearch = useDebounced(search.trim());
+  const [page, setPage] = usePage(`${statusFilter} ${typeFilter} ${settledSearch}`);
+  const query: adminApi.AgencyListQuery = {
+    page,
+    search: settledSearch || undefined,
+    status: statusFilter === 'all' ? undefined : statusFilter,
+    type: typeFilter === 'all' ? undefined : typeFilter,
+  };
+  const { data, isLoading, isError, isPlaceholderData } = useQuery({
+    queryKey: ['agencies', query],
+    queryFn: () => adminApi.listAgencies(query),
+    placeholderData: keepPreviousData,
+  });
+  const agencies = data?.items ?? [];
 
   const invalidate = () => {
     queryClient.invalidateQueries({ queryKey: ['agencies'] });
@@ -113,23 +137,17 @@ function AgenciesTab({ onError }: { onError: (m: string | null) => void }) {
     fn().then(invalidate).catch((e) => onError(extractError(e)));
   };
 
-  const q = search.trim().toLowerCase();
-  const filtered = (data?.items ?? []).filter((a) => {
-    if (statusFilter !== 'all' && a.status !== statusFilter) return false;
-    if (typeFilter === 'independent' && !a.isIndependent) return false;
-    if (typeFilter === 'standard' && a.isIndependent) return false;
-    if (q) {
-      const haystack = `${a.legalName} ${a.gstin} ${a.contactEmail} ${a.contactPhone}`.toLowerCase();
-      if (!haystack.includes(q)) return false;
-    }
-    return true;
-  });
-  const filtersActive = statusFilter !== 'all' || typeFilter !== 'all' || q.length > 0;
+  const filtersActive = statusFilter !== 'all' || typeFilter !== 'all' || search.trim().length > 0;
 
   return (
     <div>
       {activeMenuId && (
-        <div className="fixed inset-0 z-40 cursor-default" onClick={() => setActiveMenuId(null)} />
+        <div
+          className="fixed inset-0 z-40 cursor-default"
+          onClick={() => setActiveMenuId(null)}
+          onWheel={() => setActiveMenuId(null)}
+          onTouchMove={() => setActiveMenuId(null)}
+        />
       )}
       <div className="mb-4 flex flex-wrap items-center gap-3">
         <div className="relative flex-1 min-w-[200px]">
@@ -172,13 +190,13 @@ function AgenciesTab({ onError }: { onError: (m: string | null) => void }) {
         )}
       </div>
 
-      {!isLoading && (
+      {data && (
         <p className="mb-2 text-xs text-slate-400">
-          Showing {filtered.length} of {data?.items.length ?? 0} agencies
+          {data.total} {data.total === 1 ? 'agency' : 'agencies'}
         </p>
       )}
 
-      <div className="overflow-x-auto lg:overflow-visible rounded-xl border border-slate-200/50 bg-white dark:border-slate-800/40 dark:bg-slate-900/30 shadow-xs">
+      <div aria-busy={isPlaceholderData} className={`overflow-x-auto rounded-xl border border-slate-200/50 bg-white dark:border-slate-800/40 dark:bg-slate-900/30 shadow-xs transition-opacity ${isPlaceholderData ? 'opacity-60' : ''}`}>
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-slate-200 dark:border-slate-800 text-left text-xs uppercase tracking-wider text-slate-405 dark:text-slate-500">
@@ -191,7 +209,7 @@ function AgenciesTab({ onError }: { onError: (m: string | null) => void }) {
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800/40">
           {isLoading && <SkeletonRows rows={6} cols={5} />}
-          {filtered.map((a) => (
+          {agencies.map((a) => (
             <tr key={a.id} className="border-b border-slate-100 dark:border-slate-800/20 hover:bg-slate-50/50 dark:hover:bg-slate-900/10 transition-colors">
               <td className="px-4 py-3 font-semibold text-slate-800 dark:text-slate-200">
                 <div className="flex items-center gap-2">
@@ -216,14 +234,17 @@ function AgenciesTab({ onError }: { onError: (m: string | null) => void }) {
                     type="button"
                     onClick={(e) => {
                       e.stopPropagation();
+                      const rect = e.currentTarget.getBoundingClientRect();
+                      setMenuPos({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
                       setActiveMenuId(activeMenuId === a.id ? null : a.id);
                     }}
-                    className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-500 hover:text-slate-700 dark:hover:text-slate-300 transition-colors"
+                    aria-label="Agency actions"
+                    className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--field-border)] text-[var(--ink)] transition-colors hover:bg-[var(--inner)]"
                   >
                     <Icons.dots className="h-4 w-4" />
                   </button>
                   {activeMenuId === a.id && (
-                    <div className="absolute right-0 top-full mt-1 w-40 rounded-xl border border-slate-200/60 dark:border-slate-800/80 bg-white dark:bg-slate-950 p-1.5 shadow-xl z-50 animate-pop-in space-y-0.5">
+                    <div style={menuPos ?? undefined} className="row-menu fixed w-48 rounded-xl border border-[var(--field-border)] bg-[var(--surface)] p-2 shadow-xl z-50 animate-pop-in space-y-1">
                       <button
                         type="button"
                         onClick={() => {
@@ -233,6 +254,16 @@ function AgenciesTab({ onError }: { onError: (m: string | null) => void }) {
                         className="w-full text-left px-2.5 py-1.5 text-xs font-semibold text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-900 rounded-lg transition-colors"
                       >
                         Commercials
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveMenuId(null);
+                          setCreditAgency(a);
+                        }}
+                        className="text-[var(--ink)]"
+                      >
+                        Agent credit limits
                       </button>
                       {a.status === 'ACTIVE' ? (
                         <button
@@ -274,16 +305,17 @@ function AgenciesTab({ onError }: { onError: (m: string | null) => void }) {
               </td>
             </tr>
           ))}
-          {!isLoading && filtered.length === 0 && (
+          {!isLoading && agencies.length === 0 && (
             <tr>
               <td colSpan={5} className="px-4 py-6 text-center text-slate-400">
-                {data?.items.length ? 'No agencies match your filters.' : 'No agencies yet.'}
+                {isError ? 'Agencies could not be loaded.' : filtersActive ? 'No agencies match your filters.' : 'No agencies yet.'}
               </td>
             </tr>
           )}
         </tbody>
       </table>
       </div>
+      {data && <Pagination page={page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
 
       {confirmDelete && (
         <Modal title="Delete agency" onClose={() => setConfirmDelete(null)}>
@@ -313,13 +345,54 @@ function AgenciesTab({ onError }: { onError: (m: string | null) => void }) {
           onError={onError}
         />
       )}
+
+      {creditAgency && <AgencyAgentsCreditPicker agency={creditAgency} onClose={() => setCreditAgency(null)} />}
     </div>
+  );
+}
+
+/** Lists one agency's agents; picking one opens that agent's per-property credit limits. */
+function AgencyAgentsCreditPicker({ agency, onClose }: { agency: Agency; onClose: () => void }) {
+  const { data: agents = [], isLoading } = useQuery({ queryKey: ['agents-all'], queryFn: agentsApi.listAllAgents });
+  const [picked, setPicked] = useState<agentsApi.Agent | null>(null);
+  const mine = agents.filter((ag) => ag.agencyId === agency.id);
+
+  if (picked) {
+    return <AgentCreditLimitsModal agentId={picked.id} agentLabel={picked.name || picked.email} onClose={() => setPicked(null)} />;
+  }
+  return (
+    <Modal title={`Agent credit limits · ${agency.legalName}`} onClose={onClose}>
+      <p className="mb-3 text-sm text-[var(--muted)]">Pick an agent to set how much they can owe on credit at each property.</p>
+      {isLoading && <SkeletonLines rows={3} />}
+      {!isLoading && mine.length === 0 && <p className="py-4 text-center text-sm text-[var(--muted)]">This agency has no agents yet.</p>}
+      <div className="space-y-2">
+        {mine.map((ag) => (
+          <button
+            key={ag.id}
+            type="button"
+            onClick={() => setPicked(ag)}
+            className="flex w-full items-center justify-between rounded-xl border border-[var(--field-border)] bg-[var(--inner)] px-4 py-3 text-left transition-colors hover:border-[var(--field-border-focus)]"
+          >
+            <span>
+              <span className="block text-sm text-[var(--ink)]">{ag.name || ag.email}</span>
+              {ag.name && <span className="block text-xs text-[var(--muted)]">{ag.email}</span>}
+            </span>
+            <span className="text-xs text-[var(--muted)]">Set limits →</span>
+          </button>
+        ))}
+      </div>
+    </Modal>
   );
 }
 
 function PendingTab({ onError }: { onError: (m: string | null) => void }) {
   const queryClient = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ['applications', 'REVIEW'], queryFn: () => adminApi.listApplications('REVIEW') });
+  const [page, setPage] = usePage();
+  const { data, isLoading } = useQuery({
+    queryKey: ['applications', 'REVIEW', page],
+    queryFn: () => adminApi.listApplications('REVIEW', page),
+    placeholderData: keepPreviousData,
+  });
   const [rejectId, setRejectId] = useState<string | null>(null);
   const [reason, setReason] = useState('');
 
@@ -334,6 +407,7 @@ function PendingTab({ onError }: { onError: (m: string | null) => void }) {
   };
 
   return (
+    <>
     <div className="overflow-x-auto rounded-xl border border-slate-200/50 bg-white dark:border-slate-800/40 dark:bg-slate-900/30 shadow-xs">
       <table className="w-full text-sm">
         <thead>
@@ -400,6 +474,8 @@ function PendingTab({ onError }: { onError: (m: string | null) => void }) {
         </Modal>
       )}
     </div>
+    {data && <Pagination page={page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
+    </>
   );
 }
 
@@ -529,8 +605,8 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-slate-900/40 dark:bg-slate-950/60 backdrop-blur-xs" onClick={onClose} />
-      <div className="relative w-full max-w-md rounded-2xl border border-slate-200/50 dark:border-slate-800/40 bg-white dark:bg-slate-950 p-6 shadow-xl">
-        <h3 className="mb-4 text-sm font-bold text-slate-850 dark:text-white">{title}</h3>
+      <div className="modal-text relative w-full max-w-md rounded-2xl border border-slate-200/50 dark:border-slate-800/40 bg-white dark:bg-slate-950 p-6 shadow-xl">
+        <h3 className="mb-4 text-[22px] font-bold leading-tight text-slate-850 dark:text-white">{title}</h3>
         {children}
       </div>
     </div>
@@ -582,7 +658,7 @@ function ManageCommercialModal({
   return (
     <Modal title="Manage Agency Commercials" onClose={onClose}>
       {isLoading ? (
-        <p className="text-sm text-slate-500 dark:text-slate-400 py-4 text-center">Loading configurations...</p>
+        <SkeletonLines rows={5} />
       ) : (
         <form onSubmit={submit} className="space-y-4">
           <div>

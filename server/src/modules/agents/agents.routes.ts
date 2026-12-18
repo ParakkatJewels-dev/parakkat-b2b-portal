@@ -4,7 +4,7 @@ import { requireRole } from '../../middleware/rbac';
 import { validate } from '../../middleware/validate';
 import { asyncHandler } from '../../utils/asyncHandler';
 import * as agentsController from './agents.controller';
-import { agentIdParamSchema, agentStatusSchema, createAgentSchema, updateAgentSchema } from './agents.schema';
+import { agentCreditLimitsSchema, agentIdParamSchema, agentStatusSchema, createAgentSchema, updateAgentSchema } from './agents.schema';
 
 export const agentsRouter = Router();
 
@@ -15,6 +15,9 @@ agentsRouter.get('/', authenticate, requireRole('AGENCY'), asyncHandler(agentsCo
 
 /** List all agents across agencies (ADMIN). */
 agentsRouter.get('/all', authenticate, requireRole('ADMIN'), asyncHandler(agentsController.listAll));
+
+/** Agency dashboard: per property, what the agency owes and each agent's cap there (AGENCY). Declared before /:id. */
+agentsRouter.get('/credit-by-property', authenticate, requireRole('AGENCY'), asyncHandler(agentsController.creditByProperty));
 
 /** Get a single agent's detail (AGENCY → own agent only; ADMIN → any). */
 agentsRouter.get('/:id', ...manage, validate({ params: agentIdParamSchema }), asyncHandler(agentsController.getOne));
@@ -36,3 +39,12 @@ agentsRouter.post('/:id/force-logout', ...manage, validate({ params: agentIdPara
 
 /** Delete an agent (only when they have no bookings / audit history). */
 agentsRouter.delete('/:id', ...manage, validate({ params: agentIdParamSchema }), asyncHandler(agentsController.remove));
+
+/** Per-property credit caps for an agent, within the agency's tier limit (AGENCY → own agent; ADMIN → any). */
+agentsRouter.get('/:id/credit-limits', ...manage, validate({ params: agentIdParamSchema }), asyncHandler(agentsController.getCreditLimits));
+agentsRouter.put(
+  '/:id/credit-limits',
+  ...manage,
+  validate({ params: agentIdParamSchema, body: agentCreditLimitsSchema }),
+  asyncHandler(agentsController.setCreditLimits),
+);

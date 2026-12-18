@@ -14,7 +14,12 @@ export interface BrowseRoom {
   roomTypeId: string;
   roomTypeName: string;
   maxOccupancy: number;
+  /** Adult and child limits, when the inventory source provides them. */
+  maxAdults?: number;
+  maxChildren?: number;
   indicativePricePerNight: number;
+  /** Photo links, cover first. */
+  images: string[];
 }
 
 export async function browseRooms(): Promise<BrowseRoom[]> {
@@ -40,6 +45,16 @@ export async function searchAvailability(params: AvailabilityParams): Promise<Pr
   const query = { ...rest, ...(childAges && childAges.length ? { childAges: childAges.join(',') } : {}) };
   const res = await httpClient.get('/catalog/availability', { params: query });
   return res.data.roomTypes;
+}
+
+/** Live answer for one room type. `room` is null when none is free or it can't be sold for this stay. */
+export interface RoomCheck {
+  availableCount: number;
+  room: PricedRoomType | null;
+}
+
+export async function checkRoom(params: Omit<AvailabilityParams, 'childAges'> & { roomTypeId: string }): Promise<RoomCheck> {
+  return (await httpClient.get('/catalog/room-availability', { params })).data;
 }
 
 export interface GuestInput {
@@ -100,17 +115,33 @@ export interface Paged<T> {
   pageSize: number;
 }
 
-export async function listBookings(): Promise<Paged<Booking>> {
-  const res = await httpClient.get('/bookings');
+export interface BookingListQuery {
+  page: number;
+  search?: string;
+  category?: 'upcoming' | 'pending' | 'completed' | 'cancelled' | 'confirmed';
+}
+
+/** One page of bookings. `counts` covers all of them, whatever the search and filter. */
+export interface BookingList<T> extends Paged<T> {
+  counts: { all: number; upcoming: number; pending: number; completed: number; cancelled: number };
+}
+
+export interface BookingRow extends Booking {
+  /** Rooms booked together in the same checkout, this one included. */
+  roomsInGroup: number;
+}
+
+export async function listBookings(query: BookingListQuery): Promise<BookingList<BookingRow>> {
+  const res = await httpClient.get('/bookings', { params: query });
   return res.data;
 }
 
-export interface AdminBookingRow extends Booking {
+export interface AdminBookingRow extends BookingRow {
   agencyName: string;
 }
 
-export async function listAllBookings(page = 1, pageSize = 100): Promise<Paged<AdminBookingRow>> {
-  const res = await httpClient.get('/bookings/admin', { params: { page, pageSize } });
+export async function listAllBookings(query: BookingListQuery): Promise<BookingList<AdminBookingRow>> {
+  const res = await httpClient.get('/bookings/admin', { params: query });
   return res.data;
 }
 

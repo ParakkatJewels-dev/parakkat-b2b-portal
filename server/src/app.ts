@@ -8,6 +8,7 @@ import { requestLogger } from './middleware/requestLogger';
 import { generalLimiter } from './middleware/rateLimit';
 import { errorHandler } from './middleware/errorHandler';
 import { notFound } from './middleware/notFound';
+import { trimStrings } from './middleware/trimStrings';
 import { mountSwagger } from './lib/swagger';
 import { authRouter } from './modules/auth/auth.routes';
 import { usersRouter } from './modules/users/users.routes';
@@ -77,6 +78,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
       },
     }),
   );
+  // Strip stray spaces around form values (autofill, copy-paste) before validation.
+  app.use(trimStrings);
   app.use(cookieParser());
   app.use(correlationIdMiddleware);
   app.use(requestLogger);

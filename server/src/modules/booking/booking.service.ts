@@ -15,11 +15,14 @@ import {
 } from '../finance/finance.service';
 import { notify, type EntityRef } from '../notifications/notification.service';
 import type { NotificationPayload } from '../notifications/templates';
-import { evaluateCreditGate } from './creditGate';
+import { evaluateCreditGate, type CreditGateDecision } from './creditGate';
+import { checkAgentCreditLimits } from '../agents/agentCredit.service';
 import { validateStayDates } from './dates';
 import { priceRoomFromAxis, priceDayUseFromAxis, applyResaleMarkup } from '../pricing/pricing.service';
 import { assertBookable } from '../inventory/inventory.service';
-import { Prisma, type ActorRole, type RatePlanCode } from '@prisma/client';
+import { Prisma, type ActorRole, type BookingState, type RatePlanCode } from '@prisma/client';
+import { containsText, pageSlice } from '../../utils/paging';
+import type { ListBookingsQuery } from './booking.schema';
 
 export interface AgentActor {
   userId: string;
@@ -300,7 +303,9 @@ async function resolveLine(
   const extraBeds = input.extraBeds ?? 0;
   const totalGuests = adults + children;
 
-  const roomType = await axis.getRoomType(input.resortId, input.roomTypeId);
+  // input.checkOut is guaranteed for OVERNIGHT (validateStayDates throws otherwise).
+  const checkOutStr = stayType === 'DAY_USE' ? input.checkIn : input.checkOut!;
+  const roomType = await axis.getRoomType(input.resortId, input.roomTypeId, { checkIn: input.checkIn, checkOut: checkOutStr });
   if (!roomType || roomType.availableCount < 1) throw ApiError.conflict('Selected room type is no longer available');
   if (roomType.maxOccupancy < totalGuests) throw ApiError.badRequest('Room type does not accommodate the requested occupancy');
 
@@ -319,8 +324,6 @@ async function resolveLine(
   // v4 §1 — rates, occupancy and restrictions come from CRS (source of truth);
   // the portal applies only the agency markup. Use the raw YYYY-MM-DD inputs (not the
   // parsed Dates) so the ARI date keys aren't shifted by timezone on toISOString().
-  // input.checkOut is guaranteed for OVERNIGHT (validateStayDates throws otherwise).
-  const checkOutStr = stayType === 'DAY_USE' ? input.checkIn : input.checkOut!;
   const rates = await axis.getRoomTypeRates({
     resortId: input.resortId,
     roomTypeId: input.roomTypeId,
@@ -420,6 +423,23 @@ async function createPrepayLine(base: LineBase, actor: AgentActor, holdExpiresAt
   return booking;
 }
 
+/**
+ * Second layer on top of the agency credit gate: the booking agent's own per-property caps. A
+ * booking the agency could take on credit still goes pay-first when it would push the agent past
+ * their cap at that property (same rule as the agency limit: over the limit → pay first).
+ */
+async function withAgentCreditLimits(
+  gate: CreditGateDecision,
+  actor: AgentActor,
+  amountByResort: Map<string, number>,
+): Promise<CreditGateDecision> {
+  if (gate.branch !== 'confirm_on_credit') return gate;
+  const breach = await checkAgentCreditLimits(actor.userId, amountByResort, gate.effectiveCreditLimit);
+  if (!breach) return gate;
+  logger.info('[booking] agent credit limit reached; paying first', { agentId: actor.userId, ...breach });
+  return { ...gate, branch: 'pay_first' };
+}
+
 export async function createBooking(input: CreateBookingInput, actor: AgentActor): Promise<Booking> {
   const agency = await assertAgencyCanTransact(actor.agencyId);
   const config = await getCurrentConfigOrThrow(actor.agencyId);
@@ -429,12 +449,16 @@ export async function createBooking(input: CreateBookingInput, actor: AgentActor
 
   const { base, agencyPrice } = await resolveLine(input, Number(config.markupPct), Number(agency.defaultResaleMarkupPct), axis, actor);
   const outstanding = await getOutstanding(actor.agencyId);
-  const gate = evaluateCreditGate({
-    paymentMode: config.paymentMode,
-    outstandingBalance: outstanding,
-    agencyPrice,
-    effectiveCreditLimit: Number(config.creditLimit),
-  });
+  const gate = await withAgentCreditLimits(
+    evaluateCreditGate({
+      paymentMode: config.paymentMode,
+      outstandingBalance: outstanding,
+      agencyPrice,
+      effectiveCreditLimit: Number(config.creditLimit),
+    }),
+    actor,
+    new Map([[base.resortId, agencyPrice]]),
+  );
 
   const booking =
     gate.branch === 'confirm_on_credit'
@@ -473,12 +497,18 @@ export async function createGroupBooking(lines: CreateBookingInput[], actor: Age
   const aggregate = round2(resolved.reduce((s, r) => s + r.agencyPrice, 0));
 
   const outstanding = await getOutstanding(actor.agencyId);
-  const gate = evaluateCreditGate({
-    paymentMode: config.paymentMode,
-    outstandingBalance: outstanding,
-    agencyPrice: aggregate,
-    effectiveCreditLimit: Number(config.creditLimit),
-  });
+  const amountByResort = new Map<string, number>();
+  for (const r of resolved) amountByResort.set(r.base.resortId, round2((amountByResort.get(r.base.resortId) ?? 0) + r.agencyPrice));
+  const gate = await withAgentCreditLimits(
+    evaluateCreditGate({
+      paymentMode: config.paymentMode,
+      outstandingBalance: outstanding,
+      agencyPrice: aggregate,
+      effectiveCreditLimit: Number(config.creditLimit),
+    }),
+    actor,
+    amountByResort,
+  );
 
   const groupId = crypto.randomUUID();
   const created: Booking[] = [];
@@ -702,17 +732,82 @@ export async function getBooking(bookingId: string, actor: AgentActor): Promise<
   return expireIfLapsed(booking);
 }
 
-export async function listBookings(agencyId: string, page: number, pageSize: number) {
-  const [items, total] = await Promise.all([
+const CANCELLED_STATES: BookingState[] = ['CANCELLED', 'EXPIRED'];
+const PENDING_STATES: BookingState[] = ['DRAFT', 'AWAITING_PAYMENT', 'COMMIT_FAILED'];
+
+/** The groups the booking screens filter by (same rules as bookingCategory in web/src/shared/bookingView.ts). */
+function categoryWhere(category: NonNullable<ListBookingsQuery['category']>, now: Date): Prisma.BookingWhereInput {
+  if (category === 'cancelled') return { state: { in: CANCELLED_STATES } };
+  if (category === 'pending') return { state: { in: PENDING_STATES } };
+  const confirmed = { state: { notIn: [...CANCELLED_STATES, ...PENDING_STATES] } };
+  if (category === 'confirmed') return confirmed;
+  return { ...confirmed, checkOut: category === 'completed' ? { lt: now } : { gte: now } };
+}
+
+/** One page of the bookings in `scope`, plus how many there are in each group (whatever the search and filter). */
+async function bookingsPage(scope: Prisma.BookingWhereInput, query: ListBookingsQuery) {
+  const { page, pageSize, search, category } = query;
+  const now = new Date();
+  const text = search && containsText(search);
+  const where: Prisma.BookingWhereInput = {
+    AND: [
+      scope,
+      category ? categoryWhere(category, now) : {},
+      text
+        ? {
+            OR: [
+              { id: text },
+              { resortName: text },
+              { roomTypeName: text },
+              { leadGuestName: text },
+              // Only the admin list spans agencies, so only it can be searched by agency.
+              ...(scope.agencyId ? [] : [{ agency: { legalName: text } }]),
+            ],
+          }
+        : {},
+    ],
+  };
+  const [rows, total, byState, completed] = await Promise.all([
     prisma.booking.findMany({
-      where: { agencyId },
-      orderBy: { createdAt: 'desc' },
-      skip: (page - 1) * pageSize,
-      take: pageSize,
+      where,
+      // The id settles ties, so a booking can't show up on two pages or on none.
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      ...pageSlice(query),
+      include: { agency: { select: { legalName: true } } },
     }),
-    prisma.booking.count({ where: { agencyId } }),
+    prisma.booking.count({ where }),
+    prisma.booking.groupBy({ by: ['state'], where: scope, _count: { _all: true } }),
+    prisma.booking.count({ where: { AND: [scope, categoryWhere('completed', now)] } }),
   ]);
-  return { items, total, page, pageSize };
+
+  // Rooms of one checkout can fall on different pages, so they are counted here.
+  const groupIds = [...new Set(rows.flatMap((b) => b.groupId ?? []))];
+  const groups = groupIds.length
+    ? await prisma.booking.groupBy({ by: ['groupId'], where: { AND: [scope, { groupId: { in: groupIds } }] }, _count: { _all: true } })
+    : [];
+  const roomsIn = new Map(groups.map((g) => [g.groupId, g._count._all]));
+
+  const count = (states?: BookingState[]) =>
+    byState.filter((s) => !states || states.includes(s.state)).reduce((sum, s) => sum + s._count._all, 0);
+  const all = count();
+  const pending = count(PENDING_STATES);
+  const cancelled = count(CANCELLED_STATES);
+  return {
+    rows: rows.map((b) => ({ ...b, roomsInGroup: b.groupId ? (roomsIn.get(b.groupId) ?? 1) : 1 })),
+    total,
+    page,
+    pageSize,
+    counts: { all, pending, cancelled, completed, upcoming: all - pending - cancelled - completed },
+  };
+}
+
+export async function listBookings(agencyId: string, query: ListBookingsQuery) {
+  const { rows, ...rest } = await bookingsPage({ agencyId }, query);
+  const items = rows.map(({ agency: _omit, ...b }) => {
+    void _omit;
+    return b;
+  });
+  return { items, ...rest };
 }
 
 export interface GuestSummary {
@@ -771,18 +866,9 @@ export async function listGuests(agencyId: string, agentId?: string): Promise<{ 
 }
 
 /** Admin-wide booking list across all agencies (read-only oversight). */
-export async function listAllBookings(page: number, pageSize: number) {
-  const [rows, total] = await Promise.all([
-    prisma.booking.findMany({
-      orderBy: { createdAt: 'desc' },
-      skip: (page - 1) * pageSize,
-      take: pageSize,
-      include: { agency: { select: { legalName: true } } },
-    }),
-    prisma.booking.count(),
-  ]);
-  const items = rows.map(({ agency, ...b }) => ({ ...b, agencyName: agency.legalName }));
-  return { items, total, page, pageSize };
+export async function listAllBookings(query: ListBookingsQuery) {
+  const { rows, ...rest } = await bookingsPage({}, query);
+  return { items: rows.map(({ agency, ...b }) => ({ ...b, agencyName: agency.legalName })), ...rest };
 }
 
 /** Sweeps expired holds (for a scheduled worker). Returns the number expired. */

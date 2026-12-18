@@ -3,6 +3,7 @@ import {
   draftInputSchema,
   gstinSchema,
   ifscSchema,
+  mobileSchema,
   panSchema,
   submitApplicationSchema,
 } from '../../../src/modules/onboarding/onboarding.schema';
@@ -23,6 +24,14 @@ describe('onboarding field validators', () => {
     expect(ifscSchema.safeParse('HDFC0001234').success).toBe(true);
     expect(ifscSchema.safeParse('HDFC1001234').success).toBe(false); // 5th char must be 0
   });
+
+  it('accepts Indian mobiles as 10 digits and others with their calling code', () => {
+    expect(mobileSchema.safeParse('9876543210').success).toBe(true);
+    expect(mobileSchema.safeParse('+971501234567').success).toBe(true);
+    expect(mobileSchema.safeParse('1234567890').success).toBe(false);
+    expect(mobileSchema.safeParse('971501234567').success).toBe(false); // no +
+    expect(mobileSchema.safeParse('+919876543210').success).toBe(false); // Indian numbers are stored without the code
+  });
 });
 
 describe('draftInputSchema (partial)', () => {
@@ -36,6 +45,43 @@ describe('draftInputSchema (partial)', () => {
 
   it('still validates the shape of provided fields', () => {
     expect(draftInputSchema.safeParse({ gstin: 'bad' }).success).toBe(false);
+  });
+
+  it('treats null fields from a resumed draft as not filled in', () => {
+    const result = draftInputSchema.safeParse({ legalName: 'Meera Menon', addressLine2: null, repName: null, ifsc: null });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data).not.toHaveProperty('addressLine2');
+  });
+
+  it('trims spaces that autofill or copy-paste leave around values', () => {
+    const result = draftInputSchema.safeParse({
+      businessContactEmail: 'ops@example.com ',
+      postalCode: ' 689695',
+      businessContactPhone: '7560844748 ',
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data.businessContactEmail).toBe('ops@example.com');
+      expect(result.data.postalCode).toBe('689695');
+    }
+  });
+
+  it('treats blank fields as not filled in (independent agents send an empty GSTIN)', () => {
+    const result = draftInputSchema.safeParse({
+      legalName: 'Jithin P M',
+      pan: 'IOBPM5081L',
+      gstin: '',
+      addressLine1: '   ',
+      isIndependent: true,
+      repDesignation: 'Independent Agent',
+      country: 'India',
+    });
+    expect(result.success).toBe(true);
+    if (result.success) {
+      expect(result.data).not.toHaveProperty('gstin');
+      expect(result.data).not.toHaveProperty('addressLine1');
+      expect(result.data.pan).toBe('IOBPM5081L');
+    }
   });
 });
 
@@ -63,6 +109,17 @@ describe('submitApplicationSchema (full)', () => {
 
   it('accepts a complete application (addressLine2 optional)', () => {
     expect(submitApplicationSchema.safeParse(complete).success).toBe(true);
+  });
+
+  it('holds only Indian addresses to a 6-digit PIN code', () => {
+    const { postalCode: _omit, ...noPostalCode } = complete;
+    void _omit;
+    const ok = (fields: object) => submitApplicationSchema.safeParse({ ...noPostalCode, ...fields }).success;
+    expect(ok({})).toBe(false);
+    expect(ok({ postalCode: 'SW1A 1AA' })).toBe(false);
+    expect(ok({ country: 'United Kingdom', postalCode: 'SW1A 1AA' })).toBe(true);
+    expect(ok({ country: 'United Arab Emirates' })).toBe(true); // has no postal codes
+    expect(draftInputSchema.safeParse({ country: 'India', postalCode: 'SW1A 1AA' }).success).toBe(false);
   });
 
   it('rejects a submission missing required fields', () => {

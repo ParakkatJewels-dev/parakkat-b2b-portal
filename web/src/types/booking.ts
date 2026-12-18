@@ -17,25 +17,28 @@ export interface Resort {
 
 export type RatePlan = 'EP' | 'CP' | 'MAP' | 'AP';
 
+export interface PriceLine {
+  label: string;
+  detail: string;
+  amount: number;
+}
+
 export interface PlanPrice {
   plan: RatePlan;
   pricePerNight: number;
   priceTotal: number;
-  breakdown: {
-    plan: RatePlan;
-    nights: number;
-    occupancy: { adults: number; children: number; extraBeds: number; baseOccupancy: number };
-    perNight: { base: number; extraAdults: number; extraAdultAmount: number; childAmount: number; extraBedAmount: number; total: number };
-    roomChargeTotal: number;
-    markupPct: number;
-    agencyPrice: number;
-  };
+  /** How priceTotal is made up, at agency prices. */
+  lines: PriceLine[];
+  /** GST the invoice adds on top of priceTotal. */
+  gst: { rate: number; amount: number; totalWithGst: number };
 }
 
 export interface PricedRoomType {
   roomTypeId: string;
   roomTypeName: string;
   maxOccupancy: number;
+  maxAdults?: number;
+  maxChildren?: number;
   availableCount: number;
   nights: number;
   plans: PlanPrice[];

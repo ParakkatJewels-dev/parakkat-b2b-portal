@@ -6,10 +6,18 @@ import { validate } from '../../middleware/validate';
 import { asyncHandler } from '../../utils/asyncHandler';
 import * as agenciesController from './agencies.controller';
 import { gstinSchema, mobileSchema, panSchema } from '../onboarding/onboarding.schema';
+import { pageQueryShape, searchQuery } from '../../utils/paging';
 
 import { uploadAgencyDocs } from '../../middleware/upload';
 
 export const agenciesRouter = Router();
+
+const listAgenciesQuerySchema = z.object({
+  ...pageQueryShape,
+  search: searchQuery,
+  status: z.enum(['ACTIVE', 'SUSPENDED']).optional(),
+  type: z.enum(['standard', 'independent']).optional(),
+});
 
 const createAgencySchema = z.object({
   legalName: z.string().min(2).max(200),
@@ -41,6 +49,7 @@ agenciesRouter.get(
   '/',
   authenticate,
   requireRole('ADMIN', 'VERIFIER'),
+  validate({ query: listAgenciesQuerySchema }),
   asyncHandler(agenciesController.list),
 );
 

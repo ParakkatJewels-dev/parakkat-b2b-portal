@@ -142,7 +142,11 @@ const baseSchema = z.object({
   // --- Booking / hotel inventory (Phase 6) ---
   // mock: in-memory dev catalogue. crs: the hotel's CRS (client lands once the
   // CRS company provides API docs — selecting it before then fails at boot).
-  INVENTORY_PROVIDER: z.enum(['mock', 'crs']).default('mock'),
+  INVENTORY_PROVIDER: z.enum(['mock', 'crs', 'hotsoft']).default('mock'),
+  // HotSoft property/room listing API (hotsoft provider). The key is a server-side secret.
+  HOTSOFT_BASE_URL: z.string().optional(),
+  HOTSOFT_API_KEY: z.string().optional(),
+  HOTSOFT_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
   // Simulate inventory-source downtime to exercise block-don't-queue behaviour.
   INVENTORY_FORCE_DOWN: boolEnv(false),
   // Tentative-hold TTL for pay-first bookings (default 15 min, §10).
@@ -304,6 +308,12 @@ if (data.NODE_ENV === 'production') {
       productionErrors.push('CRS_BASE_URL is required when INVENTORY_PROVIDER=crs');
     if (!data.CRS_API_KEY)
       productionErrors.push('CRS_API_KEY is required when INVENTORY_PROVIDER=crs');
+  }
+  if (data.INVENTORY_PROVIDER === 'hotsoft') {
+    if (!data.HOTSOFT_BASE_URL)
+      productionErrors.push('HOTSOFT_BASE_URL is required when INVENTORY_PROVIDER=hotsoft');
+    if (!data.HOTSOFT_API_KEY)
+      productionErrors.push('HOTSOFT_API_KEY is required when INVENTORY_PROVIDER=hotsoft');
   }
   if (data.CRS_PROVIDER === 'live') {
     if (!data.CRS_INGEST_URL)

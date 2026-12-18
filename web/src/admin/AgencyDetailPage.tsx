@@ -1,11 +1,12 @@
 import { type FormEvent, useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from '../lib/router';
+import { useNavigate, useParams } from '../lib/router';
 import { AppShell } from '../components/layout/AppShell';
 import { Skeleton, SkeletonForm, SkeletonStats } from '../components/ui/Skeleton';
 import * as adminApi from '../api/admin.api';
 import type { AgencyDetail, UpdateAgencyInput } from '../types/admin';
 import { formatPaymentTerms } from '../shared/format';
+import { AlertMessage } from '../components/ui/AlertMessage';
 
 function extractError(err: unknown): string {
   return (err as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'Action failed';
@@ -68,10 +69,6 @@ export function AgencyDetailPage() {
 
   return (
     <AppShell title="Agency Detail">
-      <Link to="/admin/agencies" className="text-sm font-semibold text-blue-600 hover:text-blue-750 hover:underline dark:text-blue-400 dark:hover:text-blue-300 transition-colors">
-        ← Back to agencies
-      </Link>
-
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">{agency.legalName}</h1>
@@ -110,7 +107,7 @@ export function AgencyDetailPage() {
         </div>
       </div>
 
-      {error && <p className="mt-3 rounded-lg bg-red-50 dark:bg-red-950/20 px-3 py-2 text-sm text-red-700 dark:text-red-400">{error}</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
 
       {/* Financial roll-up */}
       <div className="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
@@ -456,8 +453,8 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-slate-900/40 dark:bg-slate-950/60 backdrop-blur-xs" onClick={onClose} />
-      <div className="relative w-full max-w-md rounded-2xl border border-slate-200/50 dark:border-slate-800/40 bg-white dark:bg-slate-950 p-6 shadow-xl">
-        <h3 className="mb-4 text-sm font-bold text-slate-850 dark:text-white">{title}</h3>
+      <div className="modal-text relative w-full max-w-md rounded-2xl border border-slate-200/50 dark:border-slate-800/40 bg-white dark:bg-slate-950 p-6 shadow-xl">
+        <h3 className="mb-4 text-[22px] font-bold leading-tight text-slate-850 dark:text-white">{title}</h3>
         {children}
       </div>
     </div>

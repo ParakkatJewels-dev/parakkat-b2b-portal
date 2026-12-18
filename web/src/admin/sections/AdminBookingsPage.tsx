@@ -1,19 +1,31 @@
-import { useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '../../components/layout/AppShell';
 import { Badge, Button, DataTable, Modal, PageHeader, SearchInput, Select, Stat, Toolbar, type Column } from '../../components/ui/kit';
 import { CountUp } from '../../components/ui/CountUp';
-import { SkeletonRows } from '../../components/ui/Skeleton';
 import * as bookingApi from '../../api/booking.api';
 import { CATEGORY_TONE, STATE_TONE, bookingCategory, money, stateLabel, type Category } from '../../shared/bookingView';
+import { formatDate, formatDateRange } from '../../shared/format';
+import { AlertMessage } from '../../components/ui/AlertMessage';
+import { askReason } from '../../lib/alerts';
+import { useDebounced, usePage } from '../../hooks/usePage';
 
 export function AdminBookingsPage() {
   const qc = useQueryClient();
-  const { data, isLoading } = useQuery({ queryKey: ['bookings', 'admin'], queryFn: () => bookingApi.listAllBookings() });
-  const bookings = useMemo(() => data?.items ?? [], [data]);
-
   const [q, setQ] = useState('');
   const [cat, setCat] = useState('all');
+  const search = useDebounced(q.trim());
+  const [page, setPage] = usePage(`${cat} ${search}`);
+  const query: bookingApi.BookingListQuery = {
+    page,
+    search: search || undefined,
+    category: cat === 'all' ? undefined : (cat.toLowerCase() as Lowercase<Category>),
+  };
+  const { data, isLoading, isError, isPlaceholderData, refetch } = useQuery({
+    queryKey: ['bookings', 'admin', query],
+    queryFn: () => bookingApi.listAllBookings(query),
+    placeholderData: keepPreviousData,
+  });
   const [selected, setSelected] = useState<bookingApi.AdminBookingRow | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -30,17 +42,7 @@ export function AdminBookingsPage() {
   const rebookBusy = retry.isPending || runQueue.isPending;
   const isActive = (b: bookingApi.AdminBookingRow) => b.state !== 'CANCELLED' && b.state !== 'EXPIRED';
 
-  const withCat = useMemo(() => bookings.map((b) => ({ b, cat: bookingCategory(b) })), [bookings]);
-  const count = (c: Category) => withCat.filter((x) => x.cat === c).length;
-
-  const rows = useMemo(
-    () =>
-      withCat
-        .filter((x) => cat === 'all' || x.cat === cat)
-        .filter((x) => [x.b.id, x.b.resortName, x.b.roomTypeName, x.b.agencyName].some((f) => f.toLowerCase().includes(q.toLowerCase())))
-        .map((x) => x.b),
-    [withCat, cat, q],
-  );
+  const counts = data?.counts;
 
   const columns: Column<bookingApi.AdminBookingRow>[] = [
     { header: 'Booking ID', className: 'font-mono text-xs font-medium text-slate-700', render: (b) => b.id.slice(0, 8) },
@@ -54,7 +56,7 @@ export function AdminBookingsPage() {
         </div>
       ),
     },
-    { header: 'Stay', render: (b) => <span className="text-slate-500">{b.checkIn.slice(0, 10)} → {b.checkOut.slice(0, 10)}</span> },
+    { header: 'Stay', render: (b) => <span className="text-slate-500">{formatDateRange(b.checkIn, b.checkOut)}</span> },
     { header: 'Amount', align: 'right', className: 'font-medium text-slate-800', render: (b) => money(b.agencyPrice) },
     { header: 'Status', render: (b) => <Badge tone={STATE_TONE[b.state]}>{stateLabel(b.state)}</Badge> },
     { header: 'Actions', align: 'right', render: (b) => <Button variant="ghost" onClick={() => setSelected(b)}>View</Button> },
@@ -114,10 +116,10 @@ export function AdminBookingsPage() {
       )}
 
       <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Total" value={<CountUp to={bookings.length} />} tone="blue" />
-        <Stat label="Upcoming" value={<CountUp to={count('Upcoming')} />} tone="blue" />
-        <Stat label="Pending" value={<CountUp to={count('Pending')} />} tone="amber" />
-        <Stat label="Cancelled" value={<CountUp to={count('Cancelled')} />} tone="red" />
+        <Stat label="Total" value={<CountUp to={counts?.all ?? 0} />} tone="blue" />
+        <Stat label="Upcoming" value={<CountUp to={counts?.upcoming ?? 0} />} tone="blue" />
+        <Stat label="Pending" value={<CountUp to={counts?.pending ?? 0} />} tone="amber" />
+        <Stat label="Cancelled" value={<CountUp to={counts?.cancelled ?? 0} />} tone="red" />
       </div>
 
       <Toolbar>
@@ -135,13 +137,17 @@ export function AdminBookingsPage() {
         />
       </Toolbar>
 
-      {isLoading ? (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <table className="w-full text-sm"><tbody><SkeletonRows rows={8} cols={7} /></tbody></table>
-        </div>
-      ) : (
-        <DataTable columns={columns} rows={rows} rowKey={(b) => b.id} empty="No bookings match your filters." />
-      )}
+      <DataTable
+        columns={columns}
+        rows={data?.items ?? []}
+        rowKey={(b) => b.id}
+        empty="No bookings match your filters."
+        loading={isLoading}
+        failed={isError}
+        onRetry={refetch}
+        stale={isPlaceholderData}
+        paging={{ page, pageSize: data?.pageSize ?? 20, total: data?.total ?? 0, onPage: setPage }}
+      />
 
       {selected && (
         <Modal
@@ -152,19 +158,19 @@ export function AdminBookingsPage() {
             isActive(selected) ? (
               <>
                 <Button variant="secondary" disabled={acting} onClick={() => { setError(null); noShow.mutate(selected.id); }}>Record No-show</Button>
-                <Button variant="danger" disabled={acting} onClick={() => { const reason = prompt('Reason for resort-initiated cancellation (full refund):'); if (reason) { setError(null); resortCancel.mutate({ id: selected.id, reason }); } }}>Resort Cancel</Button>
+                <Button variant="danger" disabled={acting} onClick={async () => { const reason = await askReason('Cancel this booking?', 'The resort is cancelling, so the agency gets a full refund.', 'Cancel booking'); if (reason) { setError(null); resortCancel.mutate({ id: selected.id, reason }); } }}>Resort Cancel</Button>
               </>
             ) : undefined
           }
         >
-          {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          <AlertMessage message={error} onClose={() => setError(null)} />
           <div className="grid grid-cols-2 gap-4 text-sm">
             <Detail label="Agency" value={selected.agencyName} />
             <Detail label="Amount" value={money(selected.agencyPrice)} />
             <Detail label="Resort" value={selected.resortName} />
             <Detail label="Room type" value={selected.roomTypeName} />
-            <Detail label="Check-in" value={selected.checkIn.slice(0, 10)} />
-            <Detail label="Check-out" value={selected.checkOut.slice(0, 10)} />
+            <Detail label="Check-in" value={formatDate(selected.checkIn)} />
+            <Detail label="Check-out" value={formatDate(selected.checkOut)} />
             <Detail label="Guests" value={selected.guests} />
             <Detail label="Nights" value={selected.nights} />
             <Detail label="Payment mode" value={selected.paymentMode} />

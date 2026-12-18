@@ -2,14 +2,12 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AppShell } from '../../components/layout/AppShell';
 import { Badge, Button, DataTable, PageHeader, Tabs, type Column } from '../../components/ui/kit';
-import { SkeletonRows } from '../../components/ui/Skeleton';
 import * as supportApi from '../../api/support.api';
 import type { TicketSummary } from '../../api/support.api';
 import { PRIORITY_TONE, RaiseTicketModal, STATUS_TONE, TicketModal } from '../../shared/SupportTicketModal';
 
 const FAQS = [
   { q: 'How do I make a booking?', a: 'Go to Search & Book, pick dates and occupancy, choose a room and rate plan, then add it to your cart and confirm.' },
-  { q: 'Can I book a day-use (same-day) stay?', a: 'Yes — toggle "Day use" on the Search & Book page to see same-day rates.' },
   { q: 'How do I cancel a booking?', a: 'Open My Bookings, select the booking and choose Cancel. Cancellation charges follow the policy for the dates.' },
   { q: 'Where do I see a guest’s history?', a: 'Guest Management lists your travellers with their stays; open a guest to see full booking history.' },
   { q: 'Why can’t I perform an action?', a: 'Your permissions are set by your agency. Ask your agency admin to enable booking, cancel, modify or reports access.' },
@@ -50,14 +48,7 @@ export function AgentSupportPage() {
         onChange={setTab}
       />
 
-      {tab === 'tickets' &&
-        (isLoading ? (
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <table className="w-full text-sm"><tbody><SkeletonRows rows={5} cols={6} /></tbody></table>
-          </div>
-        ) : (
-          <DataTable columns={columns} rows={tickets} rowKey={(t) => t.id} empty="No tickets yet. Raise one and our team will respond." />
-        ))}
+      {tab === 'tickets' && <DataTable columns={columns} rows={tickets} rowKey={(t) => t.id} empty="No tickets yet. Raise one and our team will respond." loading={isLoading} />}
 
       {tab === 'faqs' && (
         <div className="max-w-2xl space-y-2">

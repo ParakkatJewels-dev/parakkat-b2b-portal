@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AppShell } from '../../components/layout/AppShell';
 import { Badge, Button, DataTable, PageHeader, Tabs, type Column } from '../../components/ui/kit';
-import { SkeletonRows } from '../../components/ui/Skeleton';
 import * as supportApi from '../../api/support.api';
 import type { TicketSummary } from '../../api/support.api';
 import { PRIORITY_TONE, RaiseTicketModal, STATUS_TONE, TicketModal } from '../../shared/SupportTicketModal';
@@ -10,7 +9,6 @@ import { PRIORITY_TONE, RaiseTicketModal, STATUS_TONE, TicketModal } from '../..
 const FAQS = [
   { q: 'How do I create a sub-agent?', a: 'Go to Agent Management → + Create Agent. A temporary password is generated and shown once.' },
   { q: 'How is my available credit calculated?', a: 'Available credit = your credit limit minus outstanding (unpaid credit invoices). It updates as invoices are settled.' },
-  { q: 'What is a day-use booking?', a: 'A same-day stay with no overnight. Toggle "Day use" on the Search & Book page to see day-use rates.' },
   { q: 'How do I pay an outstanding invoice?', a: 'Open Payments & Credit, find the invoice and choose Settle — you can pay in full or in part.' },
   { q: 'Why was my booking not confirmed instantly?', a: 'Prepay bookings are held until payment; over-limit credit bookings await payment too. Once paid, they confirm automatically.' },
 ];
@@ -50,14 +48,7 @@ export function AgencySupportPage() {
         onChange={setTab}
       />
 
-      {tab === 'tickets' &&
-        (isLoading ? (
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <table className="w-full text-sm"><tbody><SkeletonRows rows={5} cols={6} /></tbody></table>
-          </div>
-        ) : (
-          <DataTable columns={columns} rows={tickets} rowKey={(t) => t.id} empty="No tickets yet. Raise one and our team will respond." />
-        ))}
+      {tab === 'tickets' && <DataTable columns={columns} rows={tickets} rowKey={(t) => t.id} empty="No tickets yet. Raise one and our team will respond." loading={isLoading} />}
 
       {tab === 'faqs' && (
         <div className="max-w-2xl space-y-2">

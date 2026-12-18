@@ -33,6 +33,20 @@ const multerFields = multer({
   { name: 'addressProof', maxCount: 1 },
 ]);
 
+const multerImage = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: env.MAX_UPLOAD_BYTES, files: 1 },
+}).single('file');
+
+/** One photo in the "file" field. Its type is checked from the bytes by the catalog images service. */
+export function uploadImage(req: Request, res: Response, next: NextFunction): void {
+  multerImage(req, res, (err: unknown) => {
+    if (!err) return next();
+    const tooBig = err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE';
+    next(ApiError.badRequest(tooBig ? 'Photo exceeds the maximum allowed size' : err instanceof Error ? err.message : 'Upload failed'));
+  });
+}
+
 /** Wraps multer so size/type errors surface as clean 400s rather than 500s. */
 export function uploadSingleFile(req: Request, res: Response, next: NextFunction): void {
   multerSingle(req, res, (err: unknown) => {

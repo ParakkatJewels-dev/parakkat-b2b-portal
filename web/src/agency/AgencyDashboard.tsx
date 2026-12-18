@@ -2,10 +2,12 @@ import { useQuery } from '@tanstack/react-query';
 import { Link } from '../lib/router';
 import { AppShell } from '../components/layout/AppShell';
 import { StatCard, inr } from '../components/dashboard/StatCard';
-import { StatusDonut, TrendChart } from '../components/dashboard/charts';
+import { StatusDonut, TrendChart } from '../components/dashboard/lazyCharts';
 import { Icons } from '../components/layout/icons';
 import * as dashboardApi from '../api/dashboard.api';
 import { SkeletonStats, SkeletonChart, SkeletonTable } from '../components/ui/Skeleton';
+import { CreditByPropertyCard } from './CreditByPropertyCard';
+import { formatDateRange } from '../shared/format';
 
 const QUICK_ACTIONS = [
   { label: 'New Booking', to: '/book', primary: true },
@@ -58,9 +60,11 @@ export function AgencyDashboard() {
             <StatCard label="Upcoming Check-ins" value={String(data.kpis.upcomingCheckIns)} icon={<Icons.resorts />} accent="violet" />
             <StatCard label="Booking Value" value={inr(data.kpis.totalSpend)} icon={<Icons.finance />} accent="green" />
             <StatCard label="Outstanding" value={inr(data.kpis.outstanding)} icon={<Icons.reports />} accent="amber" />
-            <StatCard label="Available Credit" value={inr(data.kpis.available)} icon={<Icons.agencies />} accent="green" hint={`of ${inr(data.kpis.creditLimit)} limit`} />
+            <StatCard label="Available Credit" value={inr(data.kpis.available)} icon={<Icons.agencies />} accent="green" hint={`of ${inr(data.kpis.creditLimit)} limit`} highlight />
             <StatCard label="Active Agents" value={String(data.kpis.activeAgents)} icon={<Icons.agents />} accent="sky" />
           </div>
+
+          <CreditByPropertyCard />
 
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <div className="rounded-xl border border-slate-200 bg-white p-5 lg:col-span-2">
@@ -91,7 +95,7 @@ export function AgencyDashboard() {
                       <div className="text-slate-700">{b.resortName}</div>
                       <div className="text-xs text-slate-400">{b.roomTypeName}</div>
                     </td>
-                    <td className="py-2 text-slate-500">{b.checkIn.slice(0, 10)} → {b.checkOut.slice(0, 10)}</td>
+                    <td className="py-2 text-slate-500">{formatDateRange(b.checkIn, b.checkOut)}</td>
                     <td className="py-2 text-slate-600">{b.state}</td>
                     <td className="py-2 text-right font-medium text-slate-900">{inr(b.agencyPrice)}</td>
                   </tr>

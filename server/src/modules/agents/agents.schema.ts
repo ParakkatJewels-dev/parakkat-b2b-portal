@@ -34,3 +34,15 @@ export const agentStatusSchema = z.object({
 export const agentIdParamSchema = z.object({
   id: z.string().uuid(),
 });
+
+/** Per-property credit caps for an agent. A null limit removes the cap for that property. */
+export const agentCreditLimitsSchema = z.object({
+  limits: z
+    .array(
+      z.object({
+        resortId: z.string().min(1).max(100),
+        creditLimit: z.number().nonnegative().max(1_000_000_000_000).nullable(),
+      }),
+    )
+    .max(500),
+});

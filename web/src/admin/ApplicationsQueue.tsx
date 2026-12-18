@@ -1,9 +1,11 @@
-import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { Link } from '../lib/router';
 import { SkeletonTable } from '../components/ui/Skeleton';
 import { Badge, PageHeader, SearchInput, Stat, Toolbar, type Tone } from '../components/ui/kit';
 import { Icons } from '../components/layout/icons';
+import { Pagination } from '../components/ui/Pagination';
+import { useDebounced, usePage } from '../hooks/usePage';
 import * as adminApi from '../api/admin.api';
 import type { ApplicationListItem } from '../types/admin';
 import type { LifecycleState } from '../types/onboarding';
@@ -52,44 +54,22 @@ function ageLabel(value: string | null) {
   return `${days} days`;
 }
 
-function countByState(items: ApplicationListItem[], state: QueueState) {
-  if (state === 'ALL') return items.length;
-  return items.filter((item) => item.lifecycleState === state).length;
-}
-
 export function ApplicationsQueue() {
   const [state, setState] = useState<QueueState>('REVIEW');
   const [query, setQuery] = useState('');
 
-  const selectedState = state === 'ALL' ? undefined : state;
-  const { data, isLoading, isError } = useQuery({
-    queryKey: ['applications', state, 100],
-    queryFn: () => adminApi.listApplications(selectedState, 1, 100),
-  });
-  const { data: summaryData } = useQuery({
-    queryKey: ['applications', 'summary', 100],
-    queryFn: () => adminApi.listApplications(undefined, 1, 100),
-    staleTime: 60_000,
-  });
+  const search = useDebounced(query.trim());
+  const [page, setPage] = usePage(`${state} ${search}`);
 
-  const summaryItems = summaryData?.items ?? data?.items ?? [];
+  const { data, isLoading, isError, isPlaceholderData } = useQuery({
+    queryKey: ['applications', 'queue', state, search, page],
+    queryFn: () => adminApi.listApplications(state === 'ALL' ? undefined : state, page, 20, search || undefined),
+    placeholderData: keepPreviousData,
+  });
   const items = data?.items ?? [];
-  const total = state === 'ALL' ? (summaryData?.total ?? data?.total ?? 0) : (data?.total ?? 0);
-
-  const filteredItems = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    if (!q) return items;
-    return items.filter((app) =>
-      [app.legalName, app.gstin, app.lifecycleState]
-        .filter(Boolean)
-        .some((value) => String(value).toLowerCase().includes(q)),
-    );
-  }, [items, query]);
-
-  const submitted = summaryItems.filter((app) => app.submittedAt).length;
-  const pendingReview = countByState(summaryItems, 'REVIEW');
-  const inVerification = countByState(summaryItems, 'VERIFICATION');
-  const independent = summaryItems.filter((app) => app.isIndependent).length;
+  const total = data?.total ?? 0;
+  const counts = data?.counts;
+  const countOf = (s: QueueState) => (s === 'ALL' ? counts?.all : counts?.states[s]) ?? 0;
 
   return (
     <div className="space-y-5">
@@ -108,21 +88,20 @@ export function ApplicationsQueue() {
       />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Manual review" value={pendingReview} tone="amber" hint="Applications needing a decision" />
-        <Stat label="Verification" value={inVerification} tone="sky" hint="KYB checks still in progress" />
-        <Stat label="Submitted" value={submitted} tone="blue" hint="Received from onboarding" />
-        <Stat label="Independent agents" value={independent} tone="violet" hint="Aadhaar-led registration path" />
+        <Stat label="Manual review" value={countOf('REVIEW')} tone="amber" hint="Applications needing a decision" />
+        <Stat label="Verification" value={countOf('VERIFICATION')} tone="sky" hint="KYB checks still in progress" />
+        <Stat label="Submitted" value={counts?.submitted ?? 0} tone="blue" hint="Received from onboarding" />
+        <Stat label="Independent agents" value={counts?.independent ?? 0} tone="violet" hint="Aadhaar-led registration path" />
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white">
         <div className="border-b border-slate-100 px-4 py-3">
           <Toolbar>
-            <SearchInput value={query} onChange={setQuery} placeholder="Search name, GSTIN or state..." />
+            <SearchInput value={query} onChange={setQuery} placeholder="Search name or GSTIN…" />
             <div className="flex flex-1 flex-wrap justify-start gap-1 md:justify-end">
               {STATES.map((s) => {
                 const active = state === s.key;
                 const meta = stateMeta(s.key);
-                const count = countByState(summaryItems, s.key);
                 return (
                   <button
                     key={s.key}
@@ -135,7 +114,7 @@ export function ApplicationsQueue() {
                   >
                     <span>{s.label}</span>
                     <span className={`rounded-full px-1.5 text-[11px] ${active ? 'bg-blue-100' : 'bg-slate-100'}`}>
-                      {s.key === 'ALL' ? (summaryData?.total ?? count) : count}
+                      {countOf(s.key)}
                     </span>
                     <span className="sr-only">{meta.label}</span>
                   </button>
@@ -150,7 +129,7 @@ export function ApplicationsQueue() {
             <div>
               <h2 className="text-sm font-semibold text-slate-800">{stateMeta(state).label} queue</h2>
               <p className="text-xs text-slate-500">
-                {filteredItems.length} visible of {total} application{total === 1 ? '' : 's'}
+                {total} application{total === 1 ? '' : 's'}
               </p>
             </div>
             <Badge tone={stateMeta(state).tone}>{stateMeta(state).next}</Badge>
@@ -164,7 +143,7 @@ export function ApplicationsQueue() {
           )}
 
           {data && !isLoading && (
-            <div className="overflow-x-auto rounded-xl border border-slate-200">
+            <div aria-busy={isPlaceholderData} className={`overflow-x-auto rounded-xl border border-slate-200 transition-opacity ${isPlaceholderData ? 'opacity-60' : ''}`}>
               <table className="w-full min-w-[780px] text-sm">
                 <thead>
                   <tr className="border-b border-slate-200 bg-slate-50 text-left text-xs uppercase tracking-wide text-slate-500">
@@ -177,10 +156,10 @@ export function ApplicationsQueue() {
                   </tr>
                 </thead>
                 <tbody>
-                  {filteredItems.map((app) => (
+                  {items.map((app) => (
                     <ApplicationRow key={app.id} app={app} />
                   ))}
-                  {filteredItems.length === 0 && (
+                  {items.length === 0 && (
                     <tr>
                       <td colSpan={6} className="px-4 py-10 text-center text-slate-400">
                         No applications match this view.
@@ -191,6 +170,7 @@ export function ApplicationsQueue() {
               </table>
             </div>
           )}
+          {data && <Pagination page={page} pageSize={data.pageSize} total={total} onPage={setPage} />}
         </div>
       </div>
     </div>

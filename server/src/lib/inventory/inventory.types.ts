@@ -31,6 +31,8 @@ export interface OccupancyConfig {
   maxAdults: number;
   maxChildren: number;
   maxOccupancy: number;
+  /** Nightly rate for one adult alone, when the source prices it separately. */
+  singleRate?: number;
   extraAdultCharge: number; // per extra adult / night
   childCharge: number; // per child / night (fallback when no age bands)
   extraBedCharge: number; // per extra bed / night
@@ -67,6 +69,28 @@ export interface DayUseOption {
   latestEnd?: string; // HH:mm
 }
 
+/** One tariff row exactly as the source lists it. NET rates. */
+export interface SourceRate {
+  serialNo: number;
+  single: number;
+  double: number;
+  extraBed: number;
+  child: number;
+  extraBedChild: number;
+  infant: number;
+}
+
+/** Everything the source lists for a room type, for the admin view only: it holds NET rates. */
+export interface RoomSourceDetails {
+  facility: string;
+  totalRooms: number;
+  maxGuests: number;
+  maxChildren: number;
+  maxExtraBeds: number;
+  maxInfants: number;
+  rates: SourceRate[];
+}
+
 export interface RoomTypeAvailability {
   roomTypeId: string;
   roomTypeName: string;
@@ -80,6 +104,8 @@ export interface RoomTypeAvailability {
   ratePlans?: RatePlan[];
   restrictions?: Restrictions;
   dayUse?: DayUseOption;
+  /** Raw source listing, where available. Never send this to agencies or agents. */
+  sourceDetails?: RoomSourceDetails;
 }
 
 export interface AvailabilityQuery {
@@ -144,8 +170,9 @@ export interface InventoryClient {
    *  (used for the dateless browse view; availability is verified later per-date). */
   listRoomTypes(resortId: string): Promise<RoomTypeAvailability[]>;
   searchAvailability(query: AvailabilityQuery): Promise<RoomTypeAvailability[]>;
-  /** Fresh read for a single room type — used to refresh-before-book. */
-  getRoomType(resortId: string, roomTypeId: string): Promise<RoomTypeAvailability | null>;
+  /** Fresh read for a single room type — used to refresh-before-book. With `stay`,
+   *  `availableCount` is for those dates (check-out = check-in for day use). */
+  getRoomType(resortId: string, roomTypeId: string, stay?: { checkIn: string; checkOut: string }): Promise<RoomTypeAvailability | null>;
   /** v4 — dated ARI pull: rate plans + restrictions + occupancy for one room type.
    *  The portal prices bookings from this (markup on the CRS net rate). */
   getRoomTypeRates(query: RatesQuery): Promise<RoomTypeRates | null>;

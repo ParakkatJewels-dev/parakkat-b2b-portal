@@ -38,7 +38,14 @@ export interface RoomPricingConfig {
   childCharge: number;
   extraBedCharge: number;
   childBands?: ChildBand[];
+  singleRate?: number;
 }
+
+/**
+ * Children older than this are charged at the adult rate (they count toward extra-adult charges,
+ * not child charges). They still count as children for the room's occupancy limits.
+ */
+export const CHILD_RATE_MAX_AGE = 4;
 
 /** v3 §2.2 — per-night charge for one child by age (first matching band; none → free). */
 function childCharge(age: number, bands: ChildBand[], flat: number): number {
@@ -66,6 +73,50 @@ export interface ComposedCharge {
 
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 
+/** One line of the price breakdown shown to agencies and agents, at the agency price. */
+export interface AgencyPriceLine {
+  label: string;
+  /** e.g. "₹4,950 × 2 nights" (empty when not per-night). */
+  detail: string;
+  amount: number;
+}
+
+/**
+ * The composed charge as agencies see it: every component already includes the agency markup, so
+ * the CRS net rate and the markup percentage are never exposed. Lines add up exactly to
+ * `agencyPrice`; any rounding difference is absorbed by the room-rate line.
+ */
+export function agencyPriceLines(c: ComposedCharge): AgencyPriceLine[] {
+  const factor = 1 + c.markupPct / 100;
+  const units = c.nights > 0 ? c.nights : 1;
+  const per = (n: number) => `₹${round2(n * factor).toLocaleString('en-IN')}`;
+  const unitLabel = c.nights > 0 ? `${c.nights} night${c.nights === 1 ? '' : 's'}` : 'day use';
+
+  const lines: AgencyPriceLine[] = [
+    { label: 'Room rate', detail: `${per(c.perNight.base)} × ${unitLabel}`, amount: round2(c.perNight.base * units * factor) },
+  ];
+  if (c.perNight.extraAdultAmount > 0) {
+    lines.push({
+      label: `Extra adult${c.perNight.extraAdults === 1 ? '' : 's'} (${c.perNight.extraAdults})`,
+      detail: `${per(c.perNight.extraAdultAmount)} × ${unitLabel}`,
+      amount: round2(c.perNight.extraAdultAmount * units * factor),
+    });
+  }
+  if (c.perNight.childAmount > 0) {
+    lines.push({ label: 'Children', detail: `${per(c.perNight.childAmount)} × ${unitLabel}`, amount: round2(c.perNight.childAmount * units * factor) });
+  }
+  if (c.perNight.extraBedAmount > 0) {
+    lines.push({
+      label: `Extra bed${c.occupancy.extraBeds === 1 ? '' : 's'} (${c.occupancy.extraBeds})`,
+      detail: `${per(c.perNight.extraBedAmount)} × ${unitLabel}`,
+      amount: round2(c.perNight.extraBedAmount * units * factor),
+    });
+  }
+  const sum = round2(lines.reduce((s, l) => s + l.amount, 0));
+  lines[0].amount = round2(lines[0].amount + (c.agencyPrice - sum));
+  return lines;
+}
+
 /**
  * B2B resale layer — the agent's customer-facing sell price: the agency's buy
  * price plus the agent's own markup. Profit = sellPrice − agencyPrice.
@@ -84,6 +135,7 @@ const toPricingConfig = (o: OccupancyConfig): RoomPricingConfig => ({
   childCharge: o.childCharge,
   extraBedCharge: o.extraBedCharge,
   childBands: o.childBands,
+  singleRate: o.singleRate,
 });
 
 /** Validates occupancy against the room config and computes the per-occupancy extras. */
@@ -99,10 +151,13 @@ function computeExtras(cfg: RoomPricingConfig, occ: Occupancy) {
     throw ApiError.badRequest(`This room's maximum occupancy is ${cfg.maxOccupancy}`);
   }
   const bands = cfg.childBands ?? [];
-  const extraAdults = Math.max(0, occ.adults - cfg.baseOccupancy);
+  // Children above CHILD_RATE_MAX_AGE pay as adults. Without ages we can't tell, so all count as children.
+  const youngChildAges = childAges ? childAges.filter((a) => a <= CHILD_RATE_MAX_AGE) : undefined;
+  const childrenAsAdults = childAges ? childAges.length - youngChildAges!.length : 0;
+  const extraAdults = Math.max(0, occ.adults + childrenAsAdults - cfg.baseOccupancy);
   const extraAdultAmount = round2(extraAdults * cfg.extraAdultCharge);
-  const childAmount = childAges
-    ? round2(childAges.reduce((sum, age) => sum + childCharge(age, bands, cfg.childCharge), 0))
+  const childAmount = youngChildAges
+    ? round2(youngChildAges.reduce((sum, age) => sum + childCharge(age, bands, cfg.childCharge), 0))
     : round2(children * cfg.childCharge);
   const extraBedAmount = round2(occ.extraBeds * cfg.extraBedCharge);
   return { children, extraAdults, extraAdultAmount, childAmount, extraBedAmount, perNightExtras: round2(extraAdultAmount + childAmount + extraBedAmount) };
@@ -123,7 +178,9 @@ export function composeFromNightly(
   if (nights <= 0) throw ApiError.badRequest('Check-out must be after check-in');
 
   const e = computeExtras(cfg, occ);
-  const baseSum = round2(nightlyRates.reduce((s, r) => s + r, 0));
+  // A lone adult pays the single tariff where the source has one.
+  const single = occ.adults === 1 && e.children === 0 ? cfg.singleRate : undefined;
+  const baseSum = round2(nightlyRates.reduce((s, r) => s + (single ?? r), 0));
   const roomChargeTotal = round2(baseSum + e.perNightExtras * nights);
   const avgBase = round2(baseSum / nights);
   const agencyPrice = round2(roomChargeTotal * (1 + markupPct / 100));

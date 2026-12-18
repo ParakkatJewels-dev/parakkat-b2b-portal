@@ -478,15 +478,16 @@ export async function recordChargeback(
 /** Admin — recent inbound payments with settlement/chargeback state (v3 §5.3). */
 export async function listPayments(page: number, pageSize: number) {
   const where: Prisma.PaymentWhereInput = { direction: 'INBOUND' };
-  const [rows, total] = await Promise.all([
+  const [rows, total, summary] = await Promise.all([
     prisma.payment.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: (page - 1) * pageSize,
       take: pageSize,
       include: { agency: { select: { legalName: true } }, invoice: { select: { number: true } } },
     }),
     prisma.payment.count({ where }),
+    inboundTotals(),
   ]);
   // A payment is "charged back" if a CHARGEBACK row shares its gatewayRef/correlationId.
   const refs = rows.map((p) => p.gatewayRef).filter((r): r is string => !!r);
@@ -504,7 +505,25 @@ export async function listPayments(page: number, pageSize: number) {
     createdAt: p.createdAt,
     chargedBack: !!p.gatewayRef && chargedBack.has(p.gatewayRef),
   }));
-  return { items, total, page, pageSize };
+  return { items, total, page, pageSize, summary };
+}
+
+/** Money received (less charged-back payments) and money still pending, over all inbound payments. */
+async function inboundTotals(): Promise<{ collected: number; pending: number }> {
+  const chargebacks = await prisma.payment.findMany({
+    where: { status: 'CHARGEBACK', gatewayRef: { not: null } },
+    select: { gatewayRef: true },
+    distinct: ['gatewayRef'],
+  });
+  const refs = chargebacks.map((c) => c.gatewayRef!);
+  const [collected, pending] = await Promise.all([
+    prisma.payment.aggregate({
+      where: { direction: 'INBOUND', status: 'SUCCEEDED', OR: [{ gatewayRef: null }, { gatewayRef: { notIn: refs } }] },
+      _sum: { amount: true },
+    }),
+    prisma.payment.aggregate({ where: { direction: 'INBOUND', status: 'PENDING' }, _sum: { amount: true } }),
+  ]);
+  return { collected: Number(collected._sum.amount ?? 0), pending: Number(pending._sum.amount ?? 0) };
 }
 
 export interface AgencyBalance {
@@ -889,12 +908,16 @@ export async function listAgencySettlementHistory(agencyId: string): Promise<Set
   }));
 }
 
-export async function listInvoices(agencyId: string, page: number, pageSize: number) {
-  const where: Prisma.InvoiceWhereInput = { agencyId };
+/** The agency's invoices, newest first. `openOnly` keeps the credit invoices that still have something to pay. */
+export async function listInvoices(agencyId: string, page: number, pageSize: number, openOnly = false) {
+  const where: Prisma.InvoiceWhereInput = {
+    agencyId,
+    ...(openOnly && { paymentMode: 'CREDIT', status: { in: ['ISSUED', 'PARTIALLY_PAID'] } }),
+  };
   const [items, total] = await Promise.all([
     prisma.invoice.findMany({
       where,
-      orderBy: { issuedAt: 'desc' },
+      orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
       skip: (page - 1) * pageSize,
       take: pageSize,
       include: { creditNotes: true },
@@ -923,7 +946,7 @@ export async function getCrsStatus() {
 export async function listAllInvoices(page: number, pageSize: number) {
   const [rows, total] = await Promise.all([
     prisma.invoice.findMany({
-      orderBy: { issuedAt: 'desc' },
+      orderBy: [{ issuedAt: 'desc' }, { id: 'desc' }],
       skip: (page - 1) * pageSize,
       take: pageSize,
       include: { agency: { select: { legalName: true } } },
@@ -952,7 +975,7 @@ export async function listRefunds(page: number, pageSize: number) {
   const [rows, total] = await Promise.all([
     prisma.payment.findMany({
       where,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       skip: (page - 1) * pageSize,
       take: pageSize,
       include: { agency: { select: { legalName: true } }, invoice: { select: { number: true } } },

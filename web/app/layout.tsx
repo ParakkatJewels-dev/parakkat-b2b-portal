@@ -1,7 +1,11 @@
 import type { Metadata, Viewport } from 'next';
+import { Geist_Mono } from 'next/font/google';
 import type { ReactNode } from 'react';
 import { AppProviders } from '@/AppProviders';
 import '@/styles/index.css';
+
+// Fixed-width text (`font-mono`, see tailwind.config.ts): booking IDs, invoice numbers, GSTIN and PAN.
+const geistMono = Geist_Mono({ subsets: ['latin'], variable: '--font-geist-mono', display: 'swap' });
 
 export const metadata: Metadata = {
   title: 'B2B Resort Booking Portal',
@@ -24,7 +28,7 @@ const THEME_SCRIPT = `(function () {
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     // The theme script adds `dark` to <html> before React hydrates it.
-    <html lang="en" suppressHydrationWarning>
+    <html lang="en" className={geistMono.variable} suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
       </head>

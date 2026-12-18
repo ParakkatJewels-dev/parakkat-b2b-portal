@@ -3,6 +3,7 @@ import type { ActorRole } from '@prisma/client';
 import { ApiError } from '../../utils/apiError';
 import type { AuthUser } from '../../types/express';
 import * as agentsService from './agents.service';
+import * as agentCredit from './agentCredit.service';
 
 function actorOf(user: AuthUser): agentsService.AgentActor {
   return {
@@ -52,4 +53,18 @@ export async function forceLogout(req: Request, res: Response): Promise<void> {
 
 export async function remove(req: Request, res: Response): Promise<void> {
   res.json(await agentsService.deleteAgent(req.params.id, actorOf(req.user!)));
+}
+
+export async function getCreditLimits(req: Request, res: Response): Promise<void> {
+  res.json(await agentCredit.getAgentCreditLimits(req.params.id, actorOf(req.user!)));
+}
+
+export async function setCreditLimits(req: Request, res: Response): Promise<void> {
+  res.json(await agentCredit.setAgentCreditLimits(req.params.id, req.body.limits, actorOf(req.user!)));
+}
+
+export async function creditByProperty(req: Request, res: Response): Promise<void> {
+  const user = req.user!;
+  if (!user.agencyId) throw ApiError.forbidden('Only agency users can view this');
+  res.json(await agentCredit.getAgencyCreditByProperty(user.agencyId));
 }

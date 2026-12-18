@@ -20,6 +20,7 @@
     "db:migrate:deploy": "node scripts/prisma-with-direct-url.mjs migrate deploy",
     "db:generate": "prisma generate",
     "db:seed": "prisma db seed",
+    "db:demo": "tsx prisma/demo-data.ts",
     "db:studio": "prisma studio",
     "crs:test-push": "tsx src/scripts/crs-test-push.ts",
     "auth:migrate-users": "tsx scripts/migrate-users-to-supabase-auth.ts",

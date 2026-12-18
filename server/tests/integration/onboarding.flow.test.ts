@@ -113,6 +113,36 @@ describe('onboarding self-service flow', () => {
       .set('x-resume-token', second.body.resumeToken);
     expect(dupRes.status).toBe(409);
   });
+
+  it('lets a draft change partner type, dropping the GSTIN when it becomes an independent agent', async () => {
+    const { applicationId, resumeToken } = (await request(app).post('/api/onboarding/applications').send(completeDraft)).body;
+    const change = (fields: object) =>
+      request(app)
+        .patch(`/api/onboarding/applications/${applicationId}`)
+        .set('x-resume-token', resumeToken)
+        .send(fields);
+
+    const independent = await change({ isIndependent: true, gstin: '' });
+    expect(independent.status).toBe(200);
+    expect(independent.body.application).toMatchObject({ isIndependent: true, gstin: null });
+
+    const agency = await change({ isIndependent: false, gstin: completeDraft.gstin });
+    expect(agency.body.application).toMatchObject({ isIndependent: false, gstin: completeDraft.gstin });
+  });
+
+  it('accepts a partner abroad, dropping the PIN code of the earlier Indian address', async () => {
+    const { applicationId, resumeToken } = (await request(app).post('/api/onboarding/applications').send(completeDraft)).body;
+    const moved = await request(app)
+      .patch(`/api/onboarding/applications/${applicationId}`)
+      .set('x-resume-token', resumeToken)
+      .send({ country: 'United Arab Emirates', state: 'Dubai', postalCode: '', repMobile: '+971501234567' });
+    expect(moved.body.application).toMatchObject({ postalCode: null, repMobile: '+971501234567' });
+
+    const submitted = await request(app)
+      .post(`/api/onboarding/applications/${applicationId}/submit`)
+      .set('x-resume-token', resumeToken);
+    expect(submitted.status).toBe(200);
+  });
 });
 
 describe('onboarding document upload', () => {

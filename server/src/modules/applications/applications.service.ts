@@ -1,7 +1,9 @@
-import type { AgencyApplication, ApplicationLifecycleState } from '@prisma/client';
+import type { AgencyApplication, ApplicationLifecycleState, Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { ApiError } from '../../utils/apiError';
 import { maskAadhaarRef, maskAccount, maskPan } from '../../utils/mask';
+import { containsText, pageSlice } from '../../utils/paging';
+import type { ListApplicationsQuery } from './applications.schema';
 
 /** Masks PII before an application is shown to admins/verifiers (§11). */
 function toAdminView(application: AgencyApplication) {
@@ -15,24 +17,30 @@ function toAdminView(application: AgencyApplication) {
   };
 }
 
-export interface ListApplicationsParams {
-  lifecycleState?: ApplicationLifecycleState;
-  page: number;
-  pageSize: number;
-}
-
-export async function listApplications({ lifecycleState, page, pageSize }: ListApplicationsParams) {
-  const where = lifecycleState ? { lifecycleState } : {};
-  const [items, total] = await Promise.all([
+/** One page of applications, plus totals over all of them (whatever the search and filter). */
+export async function listApplications(query: ListApplicationsQuery) {
+  const { lifecycleState, search, page, pageSize } = query;
+  const text = search && containsText(search);
+  const where: Prisma.AgencyApplicationWhereInput = {
+    lifecycleState,
+    ...(text && { OR: [{ legalName: text }, { gstin: text }] }),
+  };
+  const [items, total, byState, submitted, independent] = await Promise.all([
     prisma.agencyApplication.findMany({
       where,
-      skip: (page - 1) * pageSize,
-      take: pageSize,
-      orderBy: [{ submittedAt: 'desc' }, { createdAt: 'desc' }],
+      ...pageSlice(query),
+      orderBy: [{ submittedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
     }),
     prisma.agencyApplication.count({ where }),
+    prisma.agencyApplication.groupBy({ by: ['lifecycleState'], _count: { _all: true } }),
+    prisma.agencyApplication.count({ where: { submittedAt: { not: null } } }),
+    prisma.agencyApplication.count({ where: { isIndependent: true } }),
   ]);
-  return { items: items.map(toAdminView), total, page, pageSize };
+  const states = Object.fromEntries(byState.map((s) => [s.lifecycleState, s._count._all])) as Partial<
+    Record<ApplicationLifecycleState, number>
+  >;
+  const all = byState.reduce((sum, s) => sum + s._count._all, 0);
+  return { items: items.map(toAdminView), total, page, pageSize, counts: { all, submitted, independent, states } };
 }
 
 export async function getApplicationDetail(id: string) {

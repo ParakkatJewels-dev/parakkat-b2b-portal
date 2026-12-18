@@ -23,7 +23,7 @@ export async function list(req: Request, res: Response): Promise<void> {
       where,
       skip: (q.page - 1) * q.pageSize,
       take: q.pageSize,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     }),
     prisma.auditLog.count({ where }),
   ]);

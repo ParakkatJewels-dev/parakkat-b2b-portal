@@ -3,8 +3,7 @@ import * as applicationsService from './applications.service';
 import type { ListApplicationsQuery } from './applications.schema';
 
 export async function list(req: Request, res: Response): Promise<void> {
-  const { lifecycleState, page, pageSize } = req.query as unknown as ListApplicationsQuery;
-  const result = await applicationsService.listApplications({ lifecycleState, page, pageSize });
+  const result = await applicationsService.listApplications(req.query as unknown as ListApplicationsQuery);
   res.status(200).json(result);
 }
 

@@ -70,7 +70,13 @@ export async function updateDraft(
   }
   return prisma.agencyApplication.update({
     where: { id: application.id },
-    data: patch,
+    // Blank fields are left out of a patch, so values that no longer apply have to be cleared here: the GSTIN
+    // of someone switching to independent agent, and the postal code of an address moved to another country.
+    data: {
+      ...patch,
+      ...(patch.isIndependent && { gstin: null }),
+      ...(patch.country && patch.country !== application.country && !patch.postalCode && { postalCode: null }),
+    },
   });
 }
 
@@ -130,7 +136,7 @@ export async function submitApplication(
     addressLine2: application.addressLine2 ?? undefined,
     city: application.city,
     state: application.state,
-    postalCode: application.postalCode,
+    postalCode: application.postalCode ?? undefined,
     country: application.country,
     businessContactEmail: application.businessContactEmail,
     businessContactPhone: application.businessContactPhone,

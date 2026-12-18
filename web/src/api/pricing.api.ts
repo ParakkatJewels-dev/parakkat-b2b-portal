@@ -1,4 +1,5 @@
 import { httpClient } from './httpClient';
+import type { CatalogImage } from './catalogImages.api';
 
 export type RatePlan = 'EP' | 'CP' | 'MAP' | 'AP';
 
@@ -40,18 +41,32 @@ export async function getAxisRates(params: { resortId?: string; checkIn: string;
 }
 
 // --- Admin catalog (CRS resorts + room types; read-only) ----------------
+/** Everything the property system lists for a room type (net rates; admin only). */
+export interface CatalogRoomDetails {
+  facility: string;
+  totalRooms: number;
+  maxGuests: number;
+  maxChildren: number;
+  maxExtraBeds: number;
+  maxInfants: number;
+  rates: { serialNo: number; single: number; double: number; extraBed: number; child: number; extraBedChild: number; infant: number }[];
+}
 export interface CatalogRoom {
   roomTypeId: string;
   roomTypeName: string;
   maxOccupancy: number;
   baseRatePerNight: number;
   dayUseRate: number | null;
+  details?: CatalogRoomDetails;
+  /** Photos added in this portal, cover first. */
+  images: CatalogImage[];
 }
 export interface CatalogResort {
   id: string;
   name: string;
   location: string;
   roomCount: number;
+  images: CatalogImage[];
   rooms: CatalogRoom[];
 }
 

@@ -6,6 +6,7 @@ import * as adminApi from '../../api/admin.api';
 import * as settingsApi from '../../api/settings.api';
 import type { AllSettings } from '../../api/settings.api';
 import type { TierPreset } from '../../types/admin';
+import { AlertMessage } from '../../components/ui/AlertMessage';
 
 export function SettingsPage() {
   const [tab, setTab] = useState('company');
@@ -13,13 +14,9 @@ export function SettingsPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const qc = useQueryClient();
 
-  const flash = (msg: string) => {
-    setSuccessMessage(msg);
-    setTimeout(() => setSuccessMessage(null), 3000);
-  };
+  const flash = setSuccessMessage;
   const fail = (err: unknown) => {
     setErrorMessage((err as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'Failed to update settings');
-    setTimeout(() => setErrorMessage(null), 5000);
   };
 
   // --- System settings (company / financial / booking / portal) --------------
@@ -67,8 +64,8 @@ export function SettingsPage() {
 
   const banner = (
     <>
-      {successMessage && <p className="mt-3 text-xs font-medium text-green-700 bg-green-50 border border-green-200 p-2.5 rounded-lg">{successMessage}</p>}
-      {errorMessage && <p className="mt-3 text-xs font-medium text-red-700 bg-red-50 border border-red-200 p-2.5 rounded-lg">{errorMessage}</p>}
+      <AlertMessage type="success" message={successMessage} onClose={() => setSuccessMessage(null)} />
+      <AlertMessage message={errorMessage} onClose={() => setErrorMessage(null)} />
     </>
   );
 

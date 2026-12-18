@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '../../components/layout/AppShell';
 import { Badge, Button, DataTable, PageHeader, Stat, type Column, type Tone } from '../../components/ui/kit';
-import { SkeletonRows } from '../../components/ui/Skeleton';
 import { Icons } from '../../components/layout/icons';
 import * as adminApi from '../../api/admin.api';
 import type { CrsEvent } from '../../api/admin.api';
@@ -62,13 +61,7 @@ export function CrsPage() {
         </div>
       )}
 
-      {isLoading ? (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <table className="w-full text-sm"><tbody><SkeletonRows rows={6} cols={6} /></tbody></table>
-        </div>
-      ) : (
-        <DataTable columns={columns} rows={events} rowKey={(e) => e.id} empty="No CRS events yet." />
-      )}
+      <DataTable columns={columns} rows={events} rowKey={(e) => e.id} empty="No CRS events yet." loading={isLoading} />
     </AppShell>
   );
 }

@@ -1,13 +1,14 @@
-import { useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useState } from 'react';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '../../components/layout/AppShell';
 import { Badge, Button, DataTable, Field, Modal, PageHeader, Select, Stat, Tabs, inr, type Column, type Tone } from '../../components/ui/kit';
 import { CountUp } from '../../components/ui/CountUp';
-import { SkeletonRows } from '../../components/ui/Skeleton';
+import { usePage } from '../../hooks/usePage';
 import { useAuth } from '../../hooks/useAuth';
 import * as dashboardApi from '../../api/dashboard.api';
 import * as documentsApi from '../../api/documents.api';
 import type { Invoice } from '../../types/dashboard';
+import { AlertMessage } from '../../components/ui/AlertMessage';
 
 const STATUS_TONE: Record<Invoice['status'], Tone> = { ISSUED: 'amber', PARTIALLY_PAID: 'blue', PAID: 'green', VOID: 'slate', REFUNDED: 'violet' };
 const settleable = (i: Invoice) => (i.status === 'ISSUED' || i.status === 'PARTIALLY_PAID') && i.paymentMode === 'CREDIT';
@@ -20,32 +21,41 @@ export function AgencyPaymentsPage() {
   const [tab, setTab] = useState('invoices');
   const [payOpen, setPayOpen] = useState(false);
   const [payId, setPayId] = useState('');
+  // The invoice whose Settle button was pressed: it may be older than the ones in openInvoices.
+  const [payInvoice, setPayInvoice] = useState<Invoice | null>(null);
   const [payAmount, setPayAmount] = useState('');
   const [viewing, setViewing] = useState<Invoice | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const { data: balance } = useQuery({ queryKey: ['balance'], queryFn: dashboardApi.getBalance });
-  const { data: invoices, isLoading } = useQuery({ queryKey: ['invoices'], queryFn: dashboardApi.listInvoices });
+  const [page, setPage] = usePage();
+  const invoicesPage = (n: number) => ({ queryKey: ['invoices', n], queryFn: () => dashboardApi.listInvoices(n) });
+  const { data: invoices, isLoading, isError, isPlaceholderData, refetch } = useQuery({
+    ...invoicesPage(page),
+    placeholderData: keepPreviousData,
+  });
+  const latestInvoice = useQuery(invoicesPage(1)).data?.items[0]; // newest first
+  const { data: openList = [] } = useQuery({
+    queryKey: ['invoices', 'open'],
+    queryFn: dashboardApi.listOpenInvoices,
+    enabled: canSettle,
+  });
 
   const settle = useMutation({
     mutationFn: ({ id, amount }: { id: string; amount?: number }) => dashboardApi.settleInvoice(id, amount),
     onSuccess: () => {
       ['invoices', 'balance', 'agency-summary'].forEach((k) => qc.invalidateQueries({ queryKey: [k] }));
       setPayOpen(false);
+      setPayInvoice(null);
       setError(null);
     },
     onError: (e) => setError(extractError(e)),
   });
 
-  const items = useMemo(() => invoices?.items ?? [], [invoices]);
-  const latestInvoice = useMemo(
-    () => [...items].sort((a, b) => b.issuedAt.localeCompare(a.issuedAt))[0],
-    [items],
-  );
   const runDownload = (fn: () => Promise<void>) => {
     fn().catch((e) => setError(extractError(e)));
   };
-  const openInvoices = items.filter(settleable);
+  const openInvoices = payInvoice && !openList.some((i) => i.id === payInvoice.id) ? [payInvoice, ...openList] : openList;
   const selectedInvoice = openInvoices.find((i) => i.id === payId);
   const selectedRemaining = selectedInvoice ? remainingOf(selectedInvoice) : 0;
 
@@ -59,8 +69,9 @@ export function AgencyPaymentsPage() {
     }
     settle.mutate({ id: payId, amount: amount !== undefined && amount >= selectedRemaining ? undefined : amount });
   };
-  const openPayModal = (id: string) => {
-    setPayId(id);
+  const openPayModal = (invoice: Invoice) => {
+    setPayInvoice(invoice);
+    setPayId(invoice.id);
     setPayAmount('');
     setError(null);
     setPayOpen(true);
@@ -83,7 +94,7 @@ export function AgencyPaymentsPage() {
       render: (i) => (
         <div className="flex justify-end gap-1.5">
           <Button variant="ghost" onClick={() => setViewing(i)}>View</Button>
-          {canSettle && settleable(i) && <Button variant="secondary" disabled={settle.isPending} onClick={() => openPayModal(i.id)}>Settle</Button>}
+          {canSettle && settleable(i) && <Button variant="secondary" disabled={settle.isPending} onClick={() => openPayModal(i)}>Settle</Button>}
         </div>
       ),
     },
@@ -94,10 +105,10 @@ export function AgencyPaymentsPage() {
       <PageHeader
         title="Payments & Credit"
         subtitle="Your live credit position, invoices and financial documents."
-        actions={canSettle ? <Button variant="primary" disabled={!openInvoices.length} onClick={() => openPayModal(openInvoices[0]?.id ?? '')}>Make Payment</Button> : undefined}
+        actions={canSettle ? <Button variant="primary" disabled={!openList.length} onClick={() => openPayModal(openList[0])}>Make Payment</Button> : undefined}
       />
 
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
 
       {/* Credit dashboard (live) */}
       <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -120,21 +131,26 @@ export function AgencyPaymentsPage() {
 
       <Tabs
         tabs={[
-          { key: 'invoices', label: 'Invoices', count: items.length },
+          { key: 'invoices', label: 'Invoices', count: invoices?.total ?? 0 },
           { key: 'documents', label: 'Financial Documents' },
         ]}
         active={tab}
         onChange={setTab}
       />
 
-      {tab === 'invoices' &&
-        (isLoading ? (
-          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-            <table className="w-full text-sm"><tbody><SkeletonRows rows={5} cols={9} /></tbody></table>
-          </div>
-        ) : (
-          <DataTable columns={invCols} rows={items} rowKey={(i) => i.id} empty="No invoices yet." />
-        ))}
+      {tab === 'invoices' && (
+        <DataTable
+          columns={invCols}
+          rows={invoices?.items ?? []}
+          rowKey={(i) => i.id}
+          empty="No invoices yet."
+          loading={isLoading}
+          failed={isError}
+          onRetry={refetch}
+          stale={isPlaceholderData}
+          paging={{ page, pageSize: invoices?.pageSize ?? 20, total: invoices?.total ?? 0, onPage: setPage }}
+        />
+      )}
 
       {tab === 'documents' && (
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">

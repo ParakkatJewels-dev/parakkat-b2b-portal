@@ -1,28 +1,42 @@
 import { useMemo, useState } from 'react';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '../../lib/router';
 import { AppShell } from '../../components/layout/AppShell';
 import { Badge, Button, DataTable, Field, Input, Modal, PageHeader, SearchInput, Select, Stat, Tabs, Toolbar, inr, type Column, type Tone } from '../../components/ui/kit';
-import { SkeletonRows } from '../../components/ui/Skeleton';
+import { SkeletonLines } from '../../components/ui/Skeleton';
+import { usePage } from '../../hooks/usePage';
 import * as adminApi from '../../api/admin.api';
 import type { AdminInvoice, AdminRefund, CreditAgencyBalance, SettlementMethod } from '../../api/admin.api';
 import * as dashboardApi from '../../api/dashboard.api';
 import type { AdminPayment } from '../../api/dashboard.api';
 import * as documentsApi from '../../api/documents.api';
+import { AlertMessage } from '../../components/ui/AlertMessage';
 
 const PAY_TONE: Record<AdminPayment['status'], Tone> = { SUCCEEDED: 'green', PENDING: 'amber', FAILED: 'red', REFUNDED: 'violet', CHARGEBACK: 'red' };
 const INV_TONE: Record<AdminInvoice['status'], Tone> = { PAID: 'green', ISSUED: 'amber', PARTIALLY_PAID: 'blue', VOID: 'slate', REFUNDED: 'violet' };
 const fmtDate = (d: string | null) => (d ? new Date(d).toLocaleDateString('en-IN') : '—');
 
-function LoadableTable<T>({ loading, columns, rows, rowKey, empty }: { loading: boolean; columns: Column<T>[]; rows: T[]; rowKey: (r: T) => string; empty: string }) {
-  if (loading) {
-    return (
-      <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-        <table className="w-full text-sm"><tbody><SkeletonRows rows={6} cols={columns.length} /></tbody></table>
-      </div>
-    );
-  }
-  return <DataTable columns={columns} rows={rows} rowKey={rowKey} empty={empty} />;
+/** One page of a server-side list, as the props DataTable needs. */
+function usePagedTable<T, L extends adminApi.Paged<T>>(key: string, load: (page: number) => Promise<L>) {
+  const [page, onPage] = usePage();
+  const { data, isLoading, isError, isPlaceholderData, refetch } = useQuery({
+    queryKey: [key, page],
+    queryFn: () => load(page),
+    placeholderData: keepPreviousData,
+  });
+  const total = data?.total ?? 0;
+  return {
+    data,
+    total,
+    table: {
+      rows: data?.items ?? [],
+      loading: isLoading,
+      failed: isError,
+      onRetry: refetch,
+      stale: isPlaceholderData,
+      paging: { page, pageSize: data?.pageSize ?? 20, total, onPage },
+    },
+  };
 }
 
 export function AdminFinancePage() {
@@ -35,18 +49,13 @@ export function AdminFinancePage() {
     );
   };
 
-  const paymentsQ = useQuery({ queryKey: ['admin-payments'], queryFn: dashboardApi.listPayments });
+  const payments = usePagedTable<AdminPayment, Awaited<ReturnType<typeof dashboardApi.listPayments>>>('admin-payments', dashboardApi.listPayments);
+  const invoices = usePagedTable<AdminInvoice, adminApi.Paged<AdminInvoice>>('admin-invoices', adminApi.listAllInvoices);
+  const refunds = usePagedTable<AdminRefund, adminApi.Paged<AdminRefund>>('admin-refunds', adminApi.listRefunds);
   const creditQ = useQuery({ queryKey: ['settlement-agencies'], queryFn: () => adminApi.listSettlementAgencies() });
-  const invoicesQ = useQuery({ queryKey: ['admin-invoices'], queryFn: adminApi.listAllInvoices });
-  const refundsQ = useQuery({ queryKey: ['admin-refunds'], queryFn: adminApi.listRefunds });
-
-  const payments = paymentsQ.data?.items ?? [];
   const credit = creditQ.data ?? [];
-  const invoices = invoicesQ.data ?? [];
-  const refunds = refundsQ.data ?? [];
 
-  const collected = payments.filter((p) => p.status === 'SUCCEEDED' && !p.chargedBack).reduce((s, p) => s + p.amount, 0);
-  const pending = payments.filter((p) => p.status === 'PENDING').reduce((s, p) => s + p.amount, 0);
+  const { collected, pending } = payments.data?.summary ?? { collected: 0, pending: 0 };
   const outstanding = credit.reduce((s, c) => s + c.outstanding, 0);
 
   const payCols: Column<AdminPayment>[] = [
@@ -120,31 +129,31 @@ export function AdminFinancePage() {
         <Stat label="Collected" value={inr(collected)} tone="green" />
         <Stat label="Pending" value={inr(pending)} tone="amber" />
         <Stat label="Outstanding" value={inr(outstanding)} tone="red" />
-        <Stat label="Refunds / chargebacks" value={refunds.length} tone="violet" />
+        <Stat label="Refunds / chargebacks" value={refunds.total} tone="violet" />
       </div>
 
       <Tabs
         tabs={[
           { key: 'settlements', label: 'Settlements' },
-          { key: 'payments', label: 'Payments', count: payments.length },
+          { key: 'payments', label: 'Payments', count: payments.total },
           { key: 'credit', label: 'Credit', count: credit.length },
-          { key: 'invoices', label: 'Invoices', count: invoices.length },
-          { key: 'refunds', label: 'Refunds', count: refunds.length },
+          { key: 'invoices', label: 'Invoices', count: invoices.total },
+          { key: 'refunds', label: 'Refunds', count: refunds.total },
         ]}
         active={tab}
         onChange={setTab}
       />
 
       {tab === 'settlements' && <SettlementsTab />}
-      {tab === 'payments' && <LoadableTable loading={paymentsQ.isLoading} columns={payCols} rows={payments} rowKey={(p) => p.id} empty="No payments yet." />}
-      {tab === 'credit' && <LoadableTable loading={creditQ.isLoading} columns={creditCols} rows={credit} rowKey={(c) => c.agencyId} empty="No credit agencies." />}
+      {tab === 'payments' && <DataTable {...payments.table} columns={payCols} rowKey={(p) => p.id} empty="No payments yet." />}
+      {tab === 'credit' && <DataTable loading={creditQ.isLoading} columns={creditCols} rows={credit} rowKey={(c) => c.agencyId} empty="No credit agencies." />}
       {tab === 'invoices' && (
         <>
-          {dlError && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{dlError}</p>}
-          <LoadableTable loading={invoicesQ.isLoading} columns={invCols} rows={invoices} rowKey={(i) => i.id} empty="No invoices yet." />
+          <AlertMessage message={dlError} onClose={() => setDlError(null)} />
+          <DataTable {...invoices.table} columns={invCols} rowKey={(i) => i.id} empty="No invoices yet." />
         </>
       )}
-      {tab === 'refunds' && <LoadableTable loading={refundsQ.isLoading} columns={refundCols} rows={refunds} rowKey={(r) => r.id} empty="No refunds or chargebacks." />}
+      {tab === 'refunds' && <DataTable {...refunds.table} columns={refundCols} rowKey={(r) => r.id} empty="No refunds or chargebacks." />}
     </AppShell>
   );
 }
@@ -226,15 +235,9 @@ function SettlementsTab() {
         <SearchInput value={q} onChange={setQ} placeholder="Search agency by name or GSTIN…" />
       </Toolbar>
 
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
 
-      {isLoading ? (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <table className="w-full text-sm"><tbody><SkeletonRows rows={5} cols={6} /></tbody></table>
-        </div>
-      ) : (
-        <DataTable columns={columns} rows={rows} rowKey={(a) => a.agencyId} empty="No credit agencies found." />
-      )}
+      <DataTable columns={columns} rows={rows} rowKey={(a) => a.agencyId} empty="No credit agencies found." loading={isLoading} resetPageOn={q} />
 
       {selected && <SettlementModal agency={selected} onClose={() => setSelected(null)} />}
       {historyFor && <HistoryModal agency={historyFor} onClose={() => setHistoryFor(null)} />}
@@ -251,7 +254,7 @@ function HistoryModal({ agency, onClose }: { agency: CreditAgencyBalance; onClos
   return (
     <Modal title={`Settlement history · ${agency.legalName}`} onClose={onClose} wide footer={<Button variant="primary" onClick={onClose}>Close</Button>}>
       {isLoading ? (
-        <p className="text-sm text-slate-400">Loading…</p>
+        <SkeletonLines />
       ) : history.length === 0 ? (
         <p className="text-sm text-slate-400">No offline settlements recorded yet.</p>
       ) : (
@@ -339,7 +342,7 @@ function SettlementModal({ agency, onClose }: { agency: CreditAgencyBalance; onC
         </>
       }
     >
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
 
       <div className="mb-3 grid grid-cols-3 gap-3">
         <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">

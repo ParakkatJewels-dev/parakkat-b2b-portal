@@ -5,12 +5,60 @@ import { AppShell } from '../components/layout/AppShell';
 import { useAuth } from '../hooks/useAuth';
 import { Badge, Button, Field, Input, PageHeader, Select, inr } from '../components/ui/kit';
 import { Icons } from '../components/layout/icons';
+import { PiXLight } from 'react-icons/pi';
 import * as bookingApi from '../api/booking.api';
 import * as agencyApi from '../api/agency.api';
 import type { BrowseRoom } from '../api/booking.api';
-import type { PricedRoomType, RatePlan } from '../types/booking';
+import type { PriceLine, PricedRoomType, RatePlan } from '../types/booking';
+import { formatDateRange } from '../shared/format';
+import { PhotoCarousel } from '../shared/PhotoCarousel';
+import { showAlert } from '../lib/alerts';
+import { OccStepper } from './OccStepper';
+import { RoomAvailabilityModal } from './RoomAvailabilityModal';
+import { AlertMessage } from '../components/ui/AlertMessage';
 
 const PLAN_ORDER: RatePlan[] = ['EP', 'CP', 'MAP', 'AP'];
+
+// Search console fields (destination, dates, guests): each is its own visible box, like an input.
+const SEGMENT =
+  'relative min-w-0 flex-1 cursor-pointer rounded-xl border bg-[var(--inner)] px-4 py-2.5 transition-colors';
+const SEGMENT_IDLE = 'border-[var(--field-border)] hover:border-[var(--field-border-focus)]';
+const SEGMENT_OPEN = 'border-[var(--field-border-focus)]';
+const SEGMENT_LABEL = 'block text-[10px] uppercase tracking-wider text-[var(--muted)]';
+// Children older than this count as adults (matches the server's CHILD_RATE_MAX_AGE).
+const CHILD_RATE_MAX_AGE = 4;
+// Age a newly added child starts at: the oldest age that still counts as a child.
+const DEFAULT_CHILD_AGE = CHILD_RATE_MAX_AGE;
+
+/** Moves children older than CHILD_RATE_MAX_AGE into the adult count. */
+function countOlderChildrenAsAdults<T extends { adults: number; children: number; childAges: number[] }>(o: T): T {
+  const young = o.childAges.filter((a) => a <= CHILD_RATE_MAX_AGE);
+  const older = o.childAges.length - young.length;
+  if (older === 0) return o;
+  return { ...o, adults: o.adults + older, children: young.length, childAges: young };
+}
+// Section headings inside the booking dialog.
+const CHECKOUT_HEADING = 'text-sm uppercase tracking-wider text-[var(--muted)]';
+
+/** Problems with the lead-guest form, by field; empty when everything is filled in correctly. */
+function leadGuestErrors(g: { name: string; phone: string; email: string; idType: string; idNumber: string }) {
+  const errors: Partial<Record<keyof typeof g, string>> = {};
+  if (g.name.trim().length < 2) errors.name = 'Enter the guest name';
+  // Indian mobile: 10 digits starting 6–9, optionally written with +91 / 0 and spaces or dashes.
+  const digits = g.phone.replace(/[\s-]/g, '').replace(/^(\+91|0)/, '');
+  if (!/^[6-9]\d{9}$/.test(digits)) errors.phone = 'Enter a 10-digit mobile number';
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(g.email.trim())) errors.email = 'Enter a valid email';
+  if (!g.idType) errors.idType = 'Choose an ID type';
+  if (g.idNumber.replace(/\s/g, '').length < 4) errors.idNumber = 'Enter at least the last 4 characters';
+  return errors;
+}
+
+/** e.g. "2 Guests · 0 Extra Beds" (extra beds added to the room, not the room's own beds). */
+function guestSummary(occ: { adults: number; children: number; extraBeds: number }): string {
+  const guests = occ.adults + occ.children;
+  const base = `${guests} Guest${guests === 1 ? '' : 's'}`;
+  return `${base} · ${occ.extraBeds} Extra Bed${occ.extraBeds === 1 ? '' : 's'}`;
+}
 const PLAN_LABEL: Record<RatePlan, string> = { EP: 'EP · Room only', CP: 'CP · Breakfast', MAP: 'MAP · Half board', AP: 'AP · Full board' };
 const GRADIENTS = ['from-sky-100 to-blue-100 dark:from-sky-950/30 dark:to-blue-950/30', 'from-emerald-100 to-green-100 dark:from-emerald-950/30 dark:to-green-950/30', 'from-amber-100 to-orange-100 dark:from-amber-950/30 dark:to-orange-950/30', 'from-violet-100 to-purple-100 dark:from-violet-950/30 dark:to-purple-950/30'];
 
@@ -41,10 +89,7 @@ function datesOverlapStr(s1: string, e1: string, s2: string, e2: string): boolea
 
 const roomKey = (resortId: string, roomTypeId: string) => `${resortId}::${roomTypeId}`;
 
-type StayType = 'OVERNIGHT' | 'DAY_USE';
-
 interface Occupancy {
-  stayType: StayType;
   checkIn: string;
   checkOut: string;
   adults: number;
@@ -60,7 +105,6 @@ interface CartLine {
   roomTypeId: string;
   roomTypeName: string;
   plan: RatePlan;
-  stayType: StayType;
   checkIn: string;
   checkOut: string;
   adults: number;
@@ -69,6 +113,13 @@ interface CartLine {
   extraBeds: number;
   nights: number;
   priceTotal: number;
+  /** How priceTotal is made up, and the GST the invoice will add. */
+  lines?: PriceLine[];
+  gst?: { rate: number; amount: number; totalWithGst: number };
+  /** Most guests (adults + children) the room type sleeps. */
+  maxOccupancy?: number;
+  maxAdults?: number;
+  maxChildren?: number;
 }
 
 export function SearchPage() {
@@ -76,7 +127,7 @@ export function SearchPage() {
   const { user } = useAuth();
   const myBookingsPath = user?.role === 'AGENT' ? '/agent/bookings' : '/agency/bookings';
 
-  const { data: rooms = [], isLoading } = useQuery({ queryKey: ['browse-rooms'], queryFn: bookingApi.browseRooms });
+  const { data: rooms = [], isLoading, error: roomsError } = useQuery({ queryKey: ['browse-rooms'], queryFn: bookingApi.browseRooms });
 
   const [destination, setDestination] = useState('all');
   const [searchParams] = useSearchParams();
@@ -88,12 +139,13 @@ export function SearchPage() {
       setSearchText(q);
     }
   }, [searchParams]);
-  const [occ, setOcc] = useState<Occupancy>({ stayType: 'OVERNIGHT', checkIn: '', checkOut: '', adults: 2, children: 0, childAges: [], extraBeds: 0 });
-  const isDayUse = occ.stayType === 'DAY_USE';
+  const [occ, setOcc] = useState<Occupancy>({ checkIn: '', checkOut: '', adults: 2, children: 0, childAges: [], extraBeds: 0 });
 
   // Availability result
-  const [searched, setSearched] = useState<{ occ: Occupancy; avail: Record<string, PricedRoomType> } | null>(null);
+  const [searched, setSearched] = useState<{ occ: Occupancy; avail: Record<string, PricedRoomType>; unchecked: string[] } | null>(null);
   const [searching, setSearching] = useState(false);
+  // The room whose live availability is being checked in its own window.
+  const [checkingRoom, setCheckingRoom] = useState<BrowseRoom | null>(null);
   const [chosenPlan, setChosenPlan] = useState<Record<string, RatePlan>>({});
   const [notice, setNotice] = useState<string | null>(null);
 
@@ -132,7 +184,7 @@ export function SearchPage() {
   }
   function setChildren(n: number) {
     const count = Math.max(0, Math.min(20, n));
-    setOcc((o) => ({ ...o, children: count, childAges: Array.from({ length: count }, (_, i) => o.childAges[i] ?? 5) }));
+    setOcc((o) => ({ ...o, children: count, childAges: Array.from({ length: count }, (_, i) => o.childAges[i] ?? DEFAULT_CHILD_AGE) }));
     setSearched(null);
   }
 
@@ -161,20 +213,11 @@ export function SearchPage() {
   const handleDayClick = (dateStr: string) => {
     if (!occ.checkIn || (occ.checkIn && occ.checkOut)) {
       updateOcc({ checkIn: dateStr, checkOut: '' });
-      if (isDayUse) {
-        updateOcc({ checkIn: dateStr, checkOut: dateStr });
-        setShowCalendarPopover(false);
-      }
     } else {
       if (dateStr < occ.checkIn) {
         updateOcc({ checkIn: dateStr, checkOut: '' });
       } else if (dateStr === occ.checkIn) {
-        if (isDayUse) {
-          updateOcc({ checkOut: dateStr });
-          setShowCalendarPopover(false);
-        } else {
-          setNotice('Overnight stay requires at least 1 night. Check-out must be after check-in.');
-        }
+        setNotice('A stay needs at least 1 night. Check-out must be after check-in.');
       } else {
         updateOcc({ checkOut: dateStr });
         setShowCalendarPopover(false);
@@ -299,7 +342,7 @@ export function SearchPage() {
               <span className="font-semibold text-slate-650 dark:text-slate-300">
                 Out: {friendlyDate(occ.checkOut)}
               </span>
-            ) : (isDayUse ? 'Same day use' : 'Select check-out')}
+            ) : 'Select check-out'}
           </div>
         </div>
       </div>
@@ -379,7 +422,7 @@ export function SearchPage() {
 
   const today = todayStr();
   const maxCheckIn = addDaysStr(today, MAX_ADVANCE_DAYS);
-  const nights = !isDayUse && occ.checkIn && occ.checkOut ? nightsBetweenStr(occ.checkIn, occ.checkOut) : 0;
+  const nights = occ.checkIn && occ.checkOut ? nightsBetweenStr(occ.checkIn, occ.checkOut) : 0;
   const dateError =
     !occ.checkIn
       ? null
@@ -387,22 +430,28 @@ export function SearchPage() {
         ? 'Check-in cannot be in the past.'
         : occ.checkIn > maxCheckIn
           ? `Check-in cannot be more than ${MAX_ADVANCE_DAYS} days ahead.`
-          : isDayUse
+          : !occ.checkOut
             ? null
-            : !occ.checkOut
-              ? null
-              : nights <= 0
-                ? 'Check-out must be after check-in.'
-                : nights > MAX_STAY_NIGHTS
-                  ? `A single booking cannot exceed ${MAX_STAY_NIGHTS} nights.`
-                  : null;
-  const datesValid = !!occ.checkIn && (isDayUse || !!occ.checkOut) && !dateError;
+            : nights <= 0
+              ? 'Check-out must be after check-in.'
+              : nights > MAX_STAY_NIGHTS
+                ? `A single booking cannot exceed ${MAX_STAY_NIGHTS} nights.`
+                : null;
+  const datesValid = !!occ.checkIn && !!occ.checkOut && !dateError;
 
-  const destinations = useMemo(() => Array.from(new Set(rooms.map((r) => r.location))), [rooms]);
+  // One entry per property, by name. Not every property system gives a location, so it is only added when known.
+  const destinations = useMemo(
+    () =>
+      [...new Map(rooms.map((r) => [r.resortId, r.location ? `${r.resortName} · ${r.location}` : r.resortName]))]
+        .map(([id, label]) => ({ id, label }))
+        .sort((a, b) => a.label.localeCompare(b.label)),
+    [rooms],
+  );
+  const destinationLabel = destinations.find((x) => x.id === destination)?.label ?? 'All Destinations';
   const visibleRooms = useMemo(
     () =>
       rooms
-        .filter((r) => destination === 'all' || r.location === destination)
+        .filter((r) => destination === 'all' || r.resortId === destination)
         .filter((r) => [r.roomTypeName, r.resortName, r.location].some((f) => f.toLowerCase().includes(searchText.toLowerCase()))),
     [rooms, destination, searchText],
   );
@@ -417,10 +466,12 @@ export function SearchPage() {
     if (!datesValid) { nudgeDates(); return; }
     setSearching(true);
     setNotice(null);
-    const resortIds = [...new Set(rooms.map((r) => r.resortId))];
+    const everyResort = [...new Set(rooms.map((r) => r.resortId))];
+    const resortIds = destination === 'all' ? everyResort : [destination];
+    const q = countOlderChildrenAsAdults(occ);
     const settled = await Promise.allSettled(
       resortIds.map((id) =>
-        bookingApi.searchAvailability({ resortId: id, checkIn: occ.checkIn, checkOut: isDayUse ? undefined : occ.checkOut, stayType: occ.stayType, guests: occ.adults + occ.children, adults: occ.adults, children: occ.children, childAges: occ.childAges, extraBeds: occ.extraBeds }),
+        bookingApi.searchAvailability({ resortId: id, checkIn: q.checkIn, checkOut: q.checkOut, guests: q.adults + q.children, adults: q.adults, children: q.children, childAges: q.childAges, extraBeds: q.extraBeds }),
       ),
     );
     const avail: Record<string, PricedRoomType> = {};
@@ -428,13 +479,18 @@ export function SearchPage() {
       const s = settled[i];
       if (s.status === 'fulfilled') for (const rt of s.value) avail[roomKey(id, rt.roomTypeId)] = rt;
     });
-    setSearched({ occ: { ...occ }, avail });
+    // A property that wasn't asked, or didn't answer, is not sold out: its rooms stay open to another try.
+    const failed = resortIds.filter((_, i) => settled[i].status === 'rejected');
+    const unchecked = everyResort.filter((id) => !resortIds.includes(id) || failed.includes(id));
+    setSearched(failed.length < resortIds.length ? { occ: { ...q }, avail, unchecked } : null);
     setSearching(false);
+    if (failed.length > 0) {
+      const names = failed.map((id) => rooms.find((r) => r.resortId === id)?.resortName).join(', ');
+      void showAlert('error', `We couldn’t check which rooms are free at ${names}. Please try again shortly.`, 'Availability not checked');
+    }
   }
 
-  function addRoom(room: BrowseRoom, priced: PricedRoomType) {
-    if (!searched) return;
-    const o = searched.occ;
+  function addRoom(room: BrowseRoom, priced: PricedRoomType, o: Occupancy) {
     
     const overlappingInCart = cart.filter((l) =>
       l.roomTypeId === priced.roomTypeId &&
@@ -458,22 +514,82 @@ export function SearchPage() {
         roomTypeId: priced.roomTypeId,
         roomTypeName: priced.roomTypeName,
         plan,
-        stayType: o.stayType,
         checkIn: o.checkIn,
-        checkOut: o.stayType === 'DAY_USE' ? o.checkIn : o.checkOut,
+        checkOut: o.checkOut,
         adults: o.adults,
         children: o.children,
         childAges: o.childAges,
         extraBeds: o.extraBeds,
         nights: priced.nights,
         priceTotal: price.priceTotal,
+        lines: price.lines,
+        gst: price.gst,
+        maxOccupancy: priced.maxOccupancy,
+        maxAdults: priced.maxAdults,
+        maxChildren: priced.maxChildren,
       },
     ]);
     setNotice(`Added ${priced.roomTypeName} at ${room.resortName} to booking.`);
+    setIsCartOpen(true);
   }
 
   const removeLine = (key: string) => setCart((c) => c.filter((l) => l.key !== key));
+  /** A line's capacity: saved on the line, else looked up from the room catalogue. */
+  const capacityOf = (l: CartLine): number | undefined =>
+    l.maxOccupancy ?? rooms.find((r) => r.resortId === l.resortId && r.roomTypeId === l.roomTypeId)?.maxOccupancy;
+  const catalogueRoom = (l: CartLine) => rooms.find((r) => r.resortId === l.resortId && r.roomTypeId === l.roomTypeId);
+  const childLimitOf = (l: CartLine): number | undefined => l.maxChildren ?? catalogueRoom(l)?.maxChildren;
+  const adultLimitOf = (l: CartLine): number | undefined => l.maxAdults ?? catalogueRoom(l)?.maxAdults;
+
+  // Per-room guests: changing a room's occupancy re-prices just that room for its own stay.
+  const [requotingKey, setRequotingKey] = useState<string | null>(null);
+  const [lineErrors, setLineErrors] = useState<Record<string, string>>({});
+  async function updateLineOccupancy(
+    key: string,
+    change: Partial<Pick<CartLine, 'adults' | 'children' | 'childAges' | 'extraBeds'>>,
+  ) {
+    const line = cart.find((l) => l.key === key);
+    if (!line) return;
+    const next = { ...line, ...change };
+    if (change.children !== undefined) {
+      next.childAges = Array.from({ length: change.children }, (_, i) => line.childAges[i] ?? DEFAULT_CHILD_AGE);
+    }
+    Object.assign(next, countOlderChildrenAsAdults(next));
+    setRequotingKey(key);
+    setLineErrors((e) => ({ ...e, [key]: '' }));
+    try {
+      const roomTypes = await bookingApi.searchAvailability({
+        resortId: next.resortId,
+        checkIn: next.checkIn,
+        checkOut: next.checkOut,
+        guests: next.adults + next.children,
+        adults: next.adults,
+        children: next.children,
+        childAges: next.childAges,
+        extraBeds: next.extraBeds,
+      });
+      const rt = roomTypes.find((r) => r.roomTypeId === next.roomTypeId);
+      const price = rt?.plans.find((p) => p.plan === next.plan);
+      if (!rt || !price) {
+        const guests = next.adults + next.children;
+        const beds = next.extraBeds > 0 ? ` and ${next.extraBeds} extra bed${next.extraBeds === 1 ? '' : 's'}` : '';
+        setLineErrors((e) => ({ ...e, [key]: `${line.roomTypeName} can't take ${guests} guest${guests === 1 ? '' : 's'}${beds}. Kept the previous selection.` }));
+        return;
+      }
+      setCart((c) => c.map((l) => (l.key === key ? { ...next, nights: rt.nights, priceTotal: price.priceTotal, lines: price.lines, gst: price.gst } : l)));
+    } catch (err) {
+      setLineErrors((e) => ({ ...e, [key]: extractError(err) }));
+    } finally {
+      setRequotingKey(null);
+    }
+  }
   const cartTotal = cart.reduce((s, l) => s + l.priceTotal, 0);
+  // GST is added on each room's invoice; the dialog shows it so the payable amount is clear.
+  const cartGst = Math.round(cart.reduce((s, l) => s + (l.gst?.amount ?? 0), 0) * 100) / 100;
+  const cartHasGst = cart.every((l) => l.gst);
+  const round2 = (n: number) => Math.round(n * 100) / 100;
+  const customerPrice = round2(cart.reduce((s, l) => s + l.priceTotal * (1 + effectiveResalePct / 100), 0));
+  const customerGst = round2(cart.reduce((s, l) => s + (l.priceTotal * (1 + effectiveResalePct / 100) * (l.gst?.rate ?? 0)) / 100, 0));
   const availableCount = searched ? visibleRooms.filter((r) => searched.avail[roomKey(r.resortId, r.roomTypeId)]).length : 0;
 
   async function confirmGroup() {
@@ -482,7 +598,7 @@ export function SearchPage() {
     try {
       const guestPayload = { name: guest.name, phone: guest.phone, email: guest.email, idType: guest.idType || undefined, idNumber: guest.idNumber || undefined };
       const res = await bookingApi.createGroupBooking(
-        cart.map((l) => ({ resortId: l.resortId, roomTypeId: l.roomTypeId, checkIn: l.checkIn, checkOut: l.stayType === 'DAY_USE' ? undefined : l.checkOut, stayType: l.stayType, guests: l.adults + l.children, adults: l.adults, children: l.children, childAges: l.childAges.length ? l.childAges : undefined, extraBeds: l.extraBeds, plan: l.plan, resaleMarkupPct: overrideValid && parsedOverride !== null ? parsedOverride : undefined, guest: guestPayload })),
+        cart.map((l) => ({ resortId: l.resortId, roomTypeId: l.roomTypeId, checkIn: l.checkIn, checkOut: l.checkOut, guests: l.adults + l.children, adults: l.adults, children: l.children, childAges: l.childAges.length ? l.childAges : undefined, extraBeds: l.extraBeds, plan: l.plan, resaleMarkupPct: overrideValid && parsedOverride !== null ? parsedOverride : undefined, guest: guestPayload })),
       );
       setResult(res);
       setCart([]);
@@ -518,15 +634,15 @@ export function SearchPage() {
 
   function renderCheckoutPanel() {
     const awaitingPayment = result?.bookings.some((b) => b.state === 'AWAITING_PAYMENT');
-    const isFormValid = guest.name.trim() !== '' && guest.phone.trim() !== '' && guest.email.trim() !== '';
+    // Every lead-guest field must be filled in, in a valid format, before the booking can be placed.
+    const guestErrors = leadGuestErrors(guest);
+    const isFormValid = Object.keys(guestErrors).length === 0;
+    // Only point out a format problem once something has been typed in that field.
+    const showError = (field: keyof typeof guest) => (guest[field].trim() !== '' ? guestErrors[field] : undefined);
 
     return (
       <div className="space-y-4">
-        {error && (
-          <div className="rounded-xl border border-red-200 dark:border-red-900/40 bg-red-50 dark:bg-red-950/30 px-3 py-2.5 text-xs text-red-755 dark:text-red-400">
-            {error}
-          </div>
-        )}
+        <AlertMessage message={error} onClose={() => setError(null)} />
 
         {result ? (
           <div className="space-y-4 animate-fade-up">
@@ -549,7 +665,7 @@ export function SearchPage() {
                     <div className="font-bold text-slate-800 dark:text-slate-200 truncate">{b.resortName}</div>
                     <div className="text-[10px] text-slate-500 dark:text-slate-400 mt-0.5 truncate">{b.roomTypeName}</div>
                     <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-1">
-                      {b.ratePlan} · {b.checkIn.slice(0, 10)} → {b.checkOut.slice(0, 10)}
+                      {b.ratePlan} · {formatDateRange(b.checkIn, b.checkOut)}
                       {b.crsBookingRef && ` · Ref: ${b.crsBookingRef}`}
                     </div>
                   </div>
@@ -587,43 +703,170 @@ export function SearchPage() {
             </div>
           </div>
         ) : (
-          <div className="space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 dark:border-slate-800 pb-2">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-450 dark:text-slate-500">Selected Rooms</span>
-              <button onClick={() => setCart([])} className="text-xs font-bold text-red-500 hover:underline">Clear all</button>
+          <div className="space-y-5 text-[var(--ink)]">
+            <div className="flex items-center justify-between">
+              <span className={CHECKOUT_HEADING}>Selected rooms</span>
+              <button onClick={() => setCart([])} className="text-sm text-red-600 hover:underline dark:text-red-400">Clear all</button>
             </div>
 
-            <div className="space-y-2 max-h-52 overflow-y-auto custom-scrollbar pr-1">
-              {cart.map((l) => (
-                <div key={l.key} className="rounded-xl border border-slate-100 dark:border-slate-850 bg-slate-50/70 dark:bg-slate-900/40 p-3 text-xs flex justify-between items-start">
-                  <div className="min-w-0 flex-1">
-                    <div className="font-bold text-slate-800 dark:text-slate-200 truncate">{l.resortName}</div>
-                    <div className="text-[10px] text-slate-500 dark:text-slate-450 mt-0.5 truncate">{l.roomTypeName}</div>
-                    <div className="text-[10px] text-slate-400 dark:text-slate-500 mt-1 truncate">
-                      {l.stayType === 'DAY_USE' ? `Day Use · ${l.checkIn}` : `${PLAN_LABEL[l.plan]} · ${l.checkIn} → ${l.checkOut}`}
+            <div className="custom-scrollbar max-h-[26rem] space-y-3 overflow-y-auto pr-1">
+              {cart.map((l, index) => (
+                <div key={l.key} className="rounded-xl border border-[var(--field-border)] bg-[var(--inner)] p-4">
+                  {/* Header: room number, resort and room type on the left; price and Remove on the right. */}
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0 flex-1">
+                      {cart.length > 1 && (
+                        <span className="mb-1.5 inline-block rounded-md bg-[var(--primary)] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--on-primary)]">
+                          Room {index + 1}
+                        </span>
+                      )}
+                      <div className="truncate text-lg font-semibold text-[var(--ink)]">{l.resortName}</div>
+                      <div className="truncate text-sm font-medium text-[var(--ink)]">{l.roomTypeName}</div>
                     </div>
-                    <div className="text-[10px] text-slate-400 mt-0.5">
-                      {l.adults + l.children} guest{l.adults + l.children === 1 ? '' : 's'} · {l.nights} night{l.nights === 1 ? '' : 's'}
+                    <div className="flex shrink-0 flex-col items-end gap-2">
+                      {capacityOf(l) !== undefined && (
+                        <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--surface)] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink)] ring-1 ring-inset ring-black/25 dark:ring-white/30">
+                          <Icons.agents className="h-3.5 w-3.5" />
+                          Max {capacityOf(l)}
+                          {adultLimitOf(l) !== undefined && (
+                            <span className="font-normal normal-case tracking-normal">
+                              {' '}· {Math.min(adultLimitOf(l)!, capacityOf(l) ?? adultLimitOf(l)!)} adult
+                              {Math.min(adultLimitOf(l)!, capacityOf(l) ?? adultLimitOf(l)!) === 1 ? '' : 's'}
+                            </span>
+                          )}
+                          {childLimitOf(l) !== undefined && (
+                            <span className="font-normal normal-case tracking-normal"> · {childLimitOf(l)} child{childLimitOf(l) === 1 ? '' : 'ren'}</span>
+                          )}
+                        </span>
+                      )}
+                      <span className="text-lg font-bold tabular-nums text-[var(--ink)]">{requotingKey === l.key ? 'Updating…' : inr(l.priceTotal)}</span>
+                      <button
+                        onClick={() => removeLine(l.key)}
+                        className="rounded-lg border border-[var(--field-border)] bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--ink)] transition hover:border-red-400 hover:text-red-600"
+                      >
+                        Remove
+                      </button>
                     </div>
                   </div>
-                  <div className="flex flex-col items-end gap-2 ml-2 shrink-0">
-                    <span className="font-bold text-slate-700 dark:text-slate-350">{inr(l.priceTotal)}</span>
-                    <button onClick={() => removeLine(l.key)} className="text-[10px] font-medium text-slate-400 hover:text-red-500 transition">Remove</button>
+
+                  {/* Details: label left, value right, so every line reads in the same place. */}
+                  <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1.5 text-sm">
+                    <dt className="text-[var(--muted)]">Plan</dt>
+                    <dd className="font-medium text-[var(--ink)]">{PLAN_LABEL[l.plan]}</dd>
+                    <dt className="text-[var(--muted)]">Dates</dt>
+                    <dd className="font-medium text-[var(--ink)]">
+                      {formatDateRange(l.checkIn, l.checkOut)}
+                      <span className="font-normal text-[var(--muted)]"> · {l.nights} night{l.nights === 1 ? '' : 's'}</span>
+                    </dd>
+                    <dt className="text-[var(--muted)]">Guests</dt>
+                    <dd className="font-medium text-[var(--ink)]">
+                      {l.adults} adult{l.adults === 1 ? '' : 's'}
+                      <span className="text-[var(--muted)]"> · </span>
+                      {l.children} child{l.children === 1 ? '' : 'ren'}
+                      {l.extraBeds > 0 && (
+                        <>
+                          <span className="text-[var(--muted)]"> · </span>
+                          {l.extraBeds} extra bed{l.extraBeds === 1 ? '' : 's'}
+                        </>
+                      )}
+                    </dd>
+                  </dl>
+
+                  {/* Full price breakdown for this room (agency prices). */}
+                  {l.lines && l.lines.length > 0 && (
+                    <div className="mt-4 rounded-xl border border-[var(--field-border)] bg-[var(--surface)] px-4 py-3">
+                      <div className="mb-2 text-xs font-semibold uppercase tracking-wider text-[var(--ink)]">Price breakdown</div>
+                      <div className="space-y-1.5 text-sm">
+                        {l.lines.map((pl) => (
+                          <div key={pl.label} className="flex items-baseline justify-between gap-3">
+                            <div className="min-w-0">
+                              <span className="font-medium text-[var(--ink)]">{pl.label}</span>
+                              {pl.detail && <span className="ml-2 text-xs text-[var(--muted)]">{pl.detail}</span>}
+                            </div>
+                            <span className="shrink-0 tabular-nums font-medium text-[var(--ink)]">{inr(pl.amount)}</span>
+                          </div>
+                        ))}
+                        <div className="flex items-baseline justify-between gap-3 border-t border-[var(--line)] pt-1.5">
+                          <span className="font-semibold text-[var(--ink)]">Room total</span>
+                          <span className="tabular-nums font-semibold text-[var(--ink)]">{inr(l.priceTotal)}</span>
+                        </div>
+                        {l.gst && (
+                          <>
+                            <div className="flex items-baseline justify-between gap-3">
+                              <span className="text-[var(--ink)]">GST ({l.gst.rate}%)</span>
+                              <span className="tabular-nums text-[var(--ink)]">{inr(l.gst.amount)}</span>
+                            </div>
+                            <div className="flex items-baseline justify-between gap-3">
+                              <span className="font-semibold text-[var(--ink)]">Payable for this room</span>
+                              <span className="tabular-nums font-bold text-[var(--ink)]">{inr(l.gst.totalWithGst)}</span>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Guests for THIS room — each room in a multi-room booking can differ. */}
+                  <div className="mt-4 divide-y divide-[var(--line)] rounded-xl border border-[var(--field-border)] bg-[var(--surface)] px-4">
+                    <OccStepper label="Adults" hint="Includes children over 4" value={l.adults} min={1} max={Math.max(1, Math.min(adultLimitOf(l) ?? 20, (capacityOf(l) ?? 20) - l.children - l.extraBeds))} disabled={busy || requotingKey !== null} onChange={(v) => updateLineOccupancy(l.key, { adults: v })} />
+                    <OccStepper label="Children" hint="Up to 4 years · older children count as adults" value={l.children} min={0} max={Math.max(0, Math.min(childLimitOf(l) ?? 20, (capacityOf(l) ?? 20) - l.adults - l.extraBeds))} disabled={busy || requotingKey !== null} onChange={(v) => updateLineOccupancy(l.key, { children: v })} />
+                    <OccStepper label="Extra beds" hint="Added to the room" value={l.extraBeds} min={0} max={Math.max(0, Math.min(10, (capacityOf(l) ?? 20) - l.adults - l.children))} disabled={busy || requotingKey !== null} onChange={(v) => updateLineOccupancy(l.key, { extraBeds: v })} />
                   </div>
+                  {l.children > 0 && (
+                    <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+                      <span className="font-semibold text-[var(--ink)]">Child ages</span>
+                      {l.childAges.map((age, i) => (
+                        <select
+                          key={i}
+                          value={age}
+                          disabled={busy || requotingKey !== null}
+                          onChange={(e) => {
+                            const ages = [...l.childAges];
+                            ages[i] = Number(e.target.value);
+                            updateLineOccupancy(l.key, { childAges: ages });
+                          }}
+                          aria-label={`Age of child ${i + 1}`}
+                          className="h-9 rounded-lg bg-[var(--surface)] px-2 text-sm text-[var(--ink)]"
+                        >
+                          {Array.from({ length: 18 }, (_, a) => (
+                            <option key={a} value={a}>{a} yr{a === 1 ? '' : 's'}</option>
+                          ))}
+                        </select>
+                      ))}
+                    </div>
+                  )}
+                  {lineErrors[l.key] && <p className="mt-2 text-sm text-red-600">{lineErrors[l.key]}</p>}
                 </div>
               ))}
             </div>
 
-            <div className="flex items-center justify-between rounded-xl bg-slate-100 dark:bg-slate-950 px-4 py-3 text-xs font-bold text-slate-800 dark:text-slate-200 border border-slate-150 dark:border-slate-800/40">
-              <span>Total Price</span>
-              <span className="text-sm font-extrabold text-blue-600 dark:text-blue-400">{inr(cartTotal)}</span>
+            <div className="space-y-2 rounded-xl border border-[var(--field-border)] bg-[var(--inner)] px-4 py-3.5">
+              <div className="flex items-center justify-between">
+                <span className="text-base">Total price{cartHasGst ? ' (before GST)' : ''}</span>
+                <span className="text-xl font-semibold tabular-nums">{inr(cartTotal)}</span>
+              </div>
+              {cartHasGst && (
+                <>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-[var(--ink)]">GST</span>
+                    <span className="tabular-nums font-medium text-[var(--ink)]">{inr(cartGst)}</span>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-[var(--line)] pt-2">
+                    <span className="text-base font-semibold">Total payable</span>
+                    <span className="text-xl font-bold tabular-nums">{inr(cartTotal + cartGst)}</span>
+                  </div>
+                </>
+              )}
             </div>
 
             {/* B2B resale layer — the agent's own markup and profit preview. */}
-            <div className="rounded-xl border border-slate-150 dark:border-slate-800/40 bg-slate-50/70 dark:bg-slate-900/40 px-4 py-3 space-y-2">
+            <div className="space-y-3 rounded-xl border border-[#d9de4f] bg-[#eef36b]/25 px-4 py-4 dark:border-[#eef36b]/40 dark:bg-[#eef36b]/10">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-xs font-bold uppercase tracking-wider text-slate-450 dark:text-slate-500">Your Markup</span>
-                <div className="flex items-center gap-1.5">
+                <div>
+                  <div className="text-base text-[var(--ink)]">Your markup</div>
+                  <div className="text-xs text-[var(--muted)]">Added on top of the total for your customer</div>
+                </div>
+                <div className="flex items-center gap-2">
                   <Input
                     type="number"
                     min={0}
@@ -632,48 +875,64 @@ export function SearchPage() {
                     value={resalePctInput}
                     onChange={(e) => setResalePctInput(e.target.value)}
                     placeholder={String(defaultResalePct)}
-                    className="w-20 py-1 text-xs text-right rounded-lg"
+                    aria-label="Your markup percent"
+                    className="markup-input h-11 w-24 rounded-lg text-right text-base font-semibold"
                   />
-                  <span className="text-xs font-bold text-slate-500">%</span>
+                  <span className="text-base text-[var(--ink)]">%</span>
                 </div>
               </div>
-              {!overrideValid && (
-                <div className="text-[10px] text-red-500 font-medium">Markup must be between 0 and 500.</div>
+              {!overrideValid && <div className="text-sm text-red-600">Markup must be between 0 and 500.</div>}
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-[var(--ink)]">Customer price{cartHasGst ? ' (before GST)' : ''}</span>
+                <span className="text-base font-semibold tabular-nums">{inr(customerPrice)}</span>
+              </div>
+              {cartHasGst && (
+                <>
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-[var(--ink)]">GST</span>
+                    <span className="tabular-nums font-medium text-[var(--ink)]">{inr(customerGst)}</span>
+                  </div>
+                  <div className="flex items-center justify-between border-t border-[#151515]/10 pt-2 dark:border-white/10">
+                    <span className="text-base font-semibold text-[var(--ink)]">Customer pays</span>
+                    <span className="text-lg font-bold tabular-nums text-[var(--ink)]">{inr(customerPrice + customerGst)}</span>
+                  </div>
+                </>
               )}
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-500 dark:text-slate-400">Customer price</span>
-                <span className="font-bold text-slate-800 dark:text-slate-200">{inr(cartTotal * (1 + effectiveResalePct / 100))}</span>
+              <div className="flex items-center justify-between text-sm">
+                <span className="text-[var(--ink)]">Your profit</span>
+                <span className="text-base font-semibold tabular-nums text-emerald-600 dark:text-emerald-400">{inr(customerPrice - cartTotal)}</span>
               </div>
-              <div className="flex items-center justify-between text-xs">
-                <span className="text-slate-500 dark:text-slate-400">Your profit</span>
-                <span className="font-bold text-emerald-600 dark:text-emerald-400">{inr(cartTotal * (effectiveResalePct / 100))}</span>
-              </div>
-              <div className="text-[10px] text-slate-400 dark:text-slate-500 leading-relaxed">
-                You pay the total price above; your customer pays the customer price. Blank = agency default ({defaultResalePct}%).
-              </div>
+              <p className="text-xs leading-relaxed text-[var(--muted)]">
+                {cartHasGst
+                  ? 'You pay the total payable above; your customer pays the amount shown here. GST is collected and passed on, so your profit is the difference before GST.'
+                  : 'You pay the total price above; your customer pays the customer price.'}{' '}
+                Leave blank for the agency default ({defaultResalePct}%).
+              </p>
             </div>
 
-            <div className="border-t border-slate-150 dark:border-slate-800 pt-3">
-              <span className="text-xs font-bold uppercase tracking-wider text-slate-450 dark:text-slate-500">Lead Guest Details</span>
-              <div className="grid grid-cols-1 gap-2.5 mt-2">
+            <div className="border-t border-[var(--line)] pt-5">
+              <span className={CHECKOUT_HEADING}>Lead guest details</span>
+              <div className="mt-3 grid grid-cols-1 gap-4">
                 <Field label="Guest Name *">
                   <Input
                     value={guest.name}
                     onChange={(e) => setGuest({ ...guest, name: e.target.value })}
                     placeholder="Full name"
-                    className="w-full py-1.5 text-xs rounded-lg"
+                    className="h-11 w-full rounded-lg text-sm"
                     required
                   />
                 </Field>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <Field label="Mobile *">
                     <Input
                       value={guest.phone}
                       onChange={(e) => setGuest({ ...guest, phone: e.target.value })}
-                      placeholder="+91..."
-                      className="w-full py-1.5 text-xs rounded-lg"
+                      placeholder="10-digit mobile"
+                      inputMode="tel"
+                      className="h-11 w-full rounded-lg text-sm"
                       required
                     />
+                    {showError('phone') && <p className="mt-1 text-xs text-red-600">{showError('phone')}</p>}
                   </Field>
                   <Field label="Email *">
                     <Input
@@ -681,18 +940,20 @@ export function SearchPage() {
                       value={guest.email}
                       onChange={(e) => setGuest({ ...guest, email: e.target.value })}
                       placeholder="guest@example.com"
-                      className="w-full py-1.5 text-xs rounded-lg"
+                      className="h-11 w-full rounded-lg text-sm"
                       required
                     />
+                    {showError('email') && <p className="mt-1 text-xs text-red-600">{showError('email')}</p>}
                   </Field>
                 </div>
-                <div className="grid grid-cols-2 gap-2">
-                  <Field label="ID Type">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <Field label="ID Type *">
                     <Select
                       value={guest.idType}
                       onChange={(v) => setGuest({ ...guest, idType: v })}
+                      className="h-11 w-full cursor-pointer rounded-lg bg-[var(--inner)] px-3 text-sm text-[var(--ink)]"
                       options={[
-                        { value: '', label: 'None' },
+                        { value: '', label: 'Select' },
                         { value: 'Aadhaar', label: 'Aadhaar' },
                         { value: 'Passport', label: 'Passport' },
                         { value: 'Driving Licence', label: 'DL' },
@@ -700,13 +961,15 @@ export function SearchPage() {
                       ]}
                     />
                   </Field>
-                  <Field label="ID Number">
+                  <Field label="ID Number *">
                     <Input
                       value={guest.idNumber}
                       onChange={(e) => setGuest({ ...guest, idNumber: e.target.value })}
-                      placeholder="Last 4 digits"
-                      className="w-full py-1.5 text-xs rounded-lg"
+                      placeholder="Last 4 or more"
+                      className="h-11 w-full rounded-lg text-sm"
+                      required
                     />
+                    {showError('idNumber') && <p className="mt-1 text-xs text-red-600">{showError('idNumber')}</p>}
                   </Field>
                 </div>
               </div>
@@ -715,8 +978,9 @@ export function SearchPage() {
             <Button
               variant="primary"
               disabled={busy || cart.length === 0 || !isFormValid}
+              title={isFormValid ? undefined : 'Fill in all lead guest details to book'}
               onClick={confirmGroup}
-              className="w-full justify-center py-3 font-bold shadow-md rounded-xl mt-2 disabled:opacity-40"
+              className="mt-2 h-12 w-full justify-center rounded-xl text-base shadow-md disabled:opacity-40"
             >
               {busy ? 'Processing Booking...' : `Book ${cart.length} Room${cart.length === 1 ? '' : 's'}`}
             </Button>
@@ -731,55 +995,47 @@ export function SearchPage() {
       <PageHeader
         title="Search & Book"
         subtitle="Search destinations, check live inventories, and secure bookings instantly."
-        actions={<Link to={myBookingsPath}><Button variant="secondary" className="rounded-xl font-semibold">My Bookings</Button></Link>}
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            {/* Reopens the booking dialog once rooms are selected. */}
+            {cart.length > 0 && (
+              <Button variant="primary" onClick={() => setIsCartOpen(true)} className="rounded-xl font-semibold">
+                Review &amp; Book ({cart.length})
+              </Button>
+            )}
+            <Link to={myBookingsPath}>
+              <Button variant="secondary" className="rounded-xl font-semibold">My Bookings</Button>
+            </Link>
+          </div>
+        }
       />
 
       <div className="mb-4 rounded-2xl border border-slate-200/50 bg-white dark:border-slate-800/40 p-4 shadow-sm relative">
-        <div className="mb-4 flex items-center justify-between border-b border-slate-100 dark:border-slate-800/40 pb-3">
-          <div className="inline-flex rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950 p-1">
-            {(['OVERNIGHT', 'DAY_USE'] as StayType[]).map((st) => (
-              <button
-                key={st}
-                type="button"
-                onClick={() => updateOcc({ stayType: st })}
-                className={`rounded-lg px-4 py-1.5 text-xs font-semibold transition-all ${
-                  occ.stayType === st
-                    ? 'bg-blue-600 text-white shadow-sm'
-                    : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
-                }`}
-              >
-                {st === 'OVERNIGHT' ? 'Overnight stay' : 'Day use'}
-              </button>
-            ))}
-          </div>
-          <div className="text-[11px] text-slate-400 dark:text-slate-500 font-semibold tracking-wider uppercase">
-            {isDayUse ? 'Same-day check-in' : 'Standard check-in'}
-          </div>
-        </div>
-           {/* DESKTOP SEARCH CONSOLE */}
-        <div className="hidden lg:flex items-center justify-between bg-white dark:bg-slate-950 border border-slate-200/60 dark:border-slate-850 rounded-2xl shadow-xs p-1.5 divide-x divide-slate-150 dark:divide-slate-800/50 relative">
+        {/* DESKTOP SEARCH CONSOLE */}
+        <div className="relative hidden items-stretch gap-2 lg:flex">
           
           {/* Destination Segment */}
-          <div className="relative flex-1 px-4 py-1 hover:bg-slate-50 dark:hover:bg-slate-900/60 rounded-xl cursor-pointer">
-            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Destination</span>
+          <div className={`${SEGMENT} ${SEGMENT_IDLE}`}>
+            <span className={SEGMENT_LABEL}>Destination</span>
             <div className="font-semibold text-slate-850 dark:text-slate-200 text-xs sm:text-sm mt-0.5 truncate">
-              {destination === 'all' ? 'All Destinations' : destination}
+              {destinationLabel}
             </div>
             <select
+              aria-label="Destination"
               value={destination}
               onChange={(e) => setDestination(e.target.value)}
               className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
             >
               <option value="all">All Destinations</option>
               {destinations.map((x) => (
-                <option key={x} value={x}>{x}</option>
+                <option key={x.id} value={x.id}>{x.label}</option>
               ))}
             </select>
           </div>
 
           {/* Check-in Date Segment */}
-          <div className="relative flex-1 px-4 py-1 hover:bg-slate-50 dark:hover:bg-slate-900/60 rounded-xl cursor-pointer" onClick={() => { setShowCalendarPopover(!showCalendarPopover); setShowOccPopover(false); }}>
-            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{isDayUse ? 'Stay Date' : 'Check-in'}</span>
+          <div className={`${SEGMENT} ${showCalendarPopover ? SEGMENT_OPEN : SEGMENT_IDLE}`} onClick={() => { setShowCalendarPopover(!showCalendarPopover); setShowOccPopover(false); }}>
+            <span className={SEGMENT_LABEL}>Check-in</span>
             <div className="font-semibold text-slate-850 dark:text-slate-255 text-xs sm:text-sm mt-0.5 truncate">
               {occ.checkIn ? friendlyDate(occ.checkIn) : 'Choose date'}
             </div>
@@ -792,18 +1048,18 @@ export function SearchPage() {
           </div>
 
           {/* Check-out Date Segment */}
-          <div className="relative flex-1 px-4 py-1 hover:bg-slate-50 dark:hover:bg-slate-900/60 rounded-xl cursor-pointer" onClick={() => { setShowCalendarPopover(!showCalendarPopover); setShowOccPopover(false); }}>
-            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Check-out</span>
+          <div className={`${SEGMENT} ${showCalendarPopover ? SEGMENT_OPEN : SEGMENT_IDLE}`} onClick={() => { setShowCalendarPopover(!showCalendarPopover); setShowOccPopover(false); }}>
+            <span className={SEGMENT_LABEL}>Check-out</span>
             <div className="font-semibold text-slate-855 dark:text-slate-255 text-xs sm:text-sm mt-0.5 truncate">
-              {isDayUse ? 'Same Day Use' : (occ.checkOut ? friendlyDate(occ.checkOut) : 'Choose date')}
+              {occ.checkOut ? friendlyDate(occ.checkOut) : 'Choose date'}
             </div>
           </div>
 
           {/* Guests & Beds Segment */}
-          <div className="relative flex-1 px-4 py-1 hover:bg-slate-50 dark:hover:bg-slate-900/60 rounded-xl cursor-pointer" onClick={() => { setShowOccPopover(!showOccPopover); setShowCalendarPopover(false); }}>
-            <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Guests &amp; Beds</span>
+          <div className={`${SEGMENT} ${showOccPopover ? SEGMENT_OPEN : SEGMENT_IDLE}`} onClick={() => { setShowOccPopover(!showOccPopover); setShowCalendarPopover(false); }}>
+            <span className={SEGMENT_LABEL}>Guests &amp; Extra Beds</span>
             <div className="font-semibold text-slate-800 dark:text-slate-200 text-xs sm:text-sm mt-0.5 truncate">
-              {occ.adults + occ.children} Guest{occ.adults + occ.children === 1 ? '' : 's'} · {occ.extraBeds} Bed{occ.extraBeds === 1 ? '' : 's'}
+              {guestSummary(occ)}
             </div>
             
             {showOccPopover && (
@@ -814,12 +1070,12 @@ export function SearchPage() {
           </div>
 
           {/* Search Button Segment */}
-          <div className="px-3 shrink-0">
+          <div className="flex shrink-0 items-center pl-1">
             <Button
               variant="primary"
               disabled={searching}
               onClick={() => { runSearch(); setShowOccPopover(false); setShowCalendarPopover(false); }}
-              className="rounded-xl px-5 py-2 font-bold shadow-sm text-xs flex items-center gap-1.5 h-[38px]"
+              className="flex h-full min-h-[52px] items-center gap-1.5 rounded-xl px-6 text-sm shadow-sm"
             >
               <Icons.search className="h-4 w-4" />
               {searching ? 'Checking…' : 'Search'}
@@ -831,39 +1087,40 @@ export function SearchPage() {
         {/* MOBILE VIEWPORTS SEARCH CONSOLE */}
         <div className="lg:hidden flex flex-col gap-3">
           {/* Destination Slot */}
-          <div className="relative flex items-center justify-between rounded-xl border border-slate-205 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 px-4 py-2.5 cursor-pointer">
+          <div className={`${SEGMENT} ${SEGMENT_IDLE} flex items-center justify-between`}>
             <div>
-              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Destination</span>
+              <span className={SEGMENT_LABEL}>Destination</span>
               <div className="font-semibold text-slate-850 dark:text-slate-200 text-sm mt-0.5">
-                {destination === 'all' ? 'All Destinations' : destination}
+                {destinationLabel}
               </div>
             </div>
             <Icons.chevronDown className="h-4 w-4 text-slate-400" />
             <select
+              aria-label="Destination"
               value={destination}
               onChange={(e) => setDestination(e.target.value)}
               className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
             >
               <option value="all">All Destinations</option>
               {destinations.map((x) => (
-                <option key={x} value={x}>{x}</option>
+                <option key={x.id} value={x.id}>{x.label}</option>
               ))}
             </select>
           </div>
 
           {/* Dates grid */}
           <div className="relative grid grid-cols-2 gap-3">
-            <div className="relative rounded-xl border border-slate-205 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 px-4 py-2.5 cursor-pointer" onClick={() => { setShowCalendarPopover(!showCalendarPopover); setShowOccPopover(false); }}>
-              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{isDayUse ? 'Stay Date' : 'Check-in'}</span>
+            <div className={`${SEGMENT} ${showCalendarPopover ? SEGMENT_OPEN : SEGMENT_IDLE}`} onClick={() => { setShowCalendarPopover(!showCalendarPopover); setShowOccPopover(false); }}>
+              <span className={SEGMENT_LABEL}>Check-in</span>
               <div className="font-semibold text-slate-855 dark:text-slate-250 text-xs sm:text-sm mt-0.5">
                 {occ.checkIn ? friendlyDate(occ.checkIn) : 'Choose date'}
               </div>
             </div>
 
-            <div className="relative rounded-xl border border-slate-205 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 px-4 py-2.5 cursor-pointer" onClick={() => { setShowCalendarPopover(!showCalendarPopover); setShowOccPopover(false); }}>
-              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Check-out</span>
+            <div className={`${SEGMENT} ${showCalendarPopover ? SEGMENT_OPEN : SEGMENT_IDLE}`} onClick={() => { setShowCalendarPopover(!showCalendarPopover); setShowOccPopover(false); }}>
+              <span className={SEGMENT_LABEL}>Check-out</span>
               <div className="font-semibold text-slate-855 dark:text-slate-250 text-xs sm:text-sm mt-0.5">
-                {isDayUse ? 'Same Day' : (occ.checkOut ? friendlyDate(occ.checkOut) : 'Choose date')}
+                {occ.checkOut ? friendlyDate(occ.checkOut) : 'Choose date'}
               </div>
             </div>
 
@@ -875,11 +1132,11 @@ export function SearchPage() {
           </div>
 
           {/* Guests & Beds dropdown wrapper */}
-          <div className="relative flex items-center justify-between rounded-xl border border-slate-205 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-900/50 px-4 py-2.5 cursor-pointer" onClick={() => { setShowOccPopover(!showOccPopover); setShowCalendarPopover(false); }}>
+          <div className={`${SEGMENT} ${SEGMENT_IDLE} flex items-center justify-between`} onClick={() => { setShowOccPopover(!showOccPopover); setShowCalendarPopover(false); }}>
             <div>
-              <span className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Guests &amp; Beds</span>
+              <span className={SEGMENT_LABEL}>Guests &amp; Extra Beds</span>
               <div className="font-semibold text-slate-855 dark:text-slate-200 text-sm mt-0.5">
-                {occ.adults + occ.children} Guest{occ.adults + occ.children === 1 ? '' : 's'} · {occ.extraBeds} Bed{occ.extraBeds === 1 ? '' : 's'}
+                {guestSummary(occ)}
               </div>
             </div>
             <Icons.chevronDown className="h-4 w-4 text-slate-400" />
@@ -908,24 +1165,41 @@ export function SearchPage() {
             <button onClick={() => setSearchText('')} className="absolute right-3.5 text-slate-400 hover:text-slate-600 text-xs">Clear</button>
           )}
         </div>
-        <div className="text-xs font-semibold text-slate-400 dark:text-slate-500 shrink-0">
-          {searched
-            ? `${availableCount} of ${visibleRooms.length} rooms available · ${searched.occ.stayType === 'DAY_USE' ? `Day use · ${searched.occ.checkIn}` : `${searched.occ.checkIn} → ${searched.occ.checkOut}`}`
-            : `${visibleRooms.length} room types cataloged · Select dates to view rates`}
-        </div>
+        {searched ? (
+          <div className="flex shrink-0 flex-wrap items-center justify-end gap-3">
+            <span className="text-sm text-[var(--muted)]">
+              {availableCount} of {visibleRooms.length} rooms available
+            </span>
+            {/* The searched stay, highlighted so it's clear which dates the prices are for. */}
+            <span className="inline-flex items-center gap-2 rounded-full border border-[#151515]/15 bg-[#eef36b] px-4 py-2 text-sm text-[#151515]">
+              <Icons.bookings className="h-4 w-4" />
+              {friendlyDate(searched.occ.checkIn)} → {friendlyDate(searched.occ.checkOut)}
+              <span className="text-[#151515]/60">
+                · {nightsBetweenStr(searched.occ.checkIn, searched.occ.checkOut)} night
+                {nightsBetweenStr(searched.occ.checkIn, searched.occ.checkOut) === 1 ? '' : 's'}
+              </span>
+            </span>
+          </div>
+        ) : (
+          <div className="shrink-0 text-sm text-[var(--muted)]">{visibleRooms.length} room types cataloged · Select dates to view rates</div>
+        )}
       </div>
 
-      {notice && <p className="mb-4 rounded-xl border border-blue-100 dark:border-blue-900/30 bg-blue-50/50 dark:bg-blue-950/20 px-4 py-2.5 text-xs text-blue-700 dark:text-blue-400">{notice}</p>}
+      <AlertMessage type="info" message={notice} onClose={() => setNotice(null)} />
 
       {/* Main double-column desktop / collapsible mobile panel workflow */}
       <div className="flex flex-col lg:flex-row gap-6 items-start">
         {/* Left Side: Room list */}
-        <div className={`w-full transition-all duration-300 ${cart.length > 0 ? 'lg:w-[65%]' : 'w-full'}`}>
+        <div className="w-full">
           {isLoading || searching ? (
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
               {Array.from({ length: 6 }).map((_, i) => (
                 <div key={i} className="animate-pulse rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900"><div className="h-32 rounded-t-2xl bg-slate-100 dark:bg-slate-800" /><div className="space-y-2.5 p-4"><div className="h-4 w-2/3 rounded bg-slate-100 dark:bg-slate-800" /><div className="h-3 w-1/2 rounded bg-slate-100 dark:bg-slate-800" /></div></div>
               ))}
+            </div>
+          ) : roomsError && rooms.length === 0 ? (
+            <div role="alert" className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 text-center text-sm text-slate-500 dark:text-slate-400">
+              Rooms could not be loaded. {extractError(roomsError)}
             </div>
           ) : visibleRooms.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-900 p-12 text-center text-sm text-slate-500 dark:text-slate-400">
@@ -933,11 +1207,13 @@ export function SearchPage() {
               No room types match your search filters.
             </div>
           ) : (
-            <div className={`grid grid-cols-1 gap-4 pb-28 lg:pb-8 ${cart.length > 0 ? 'sm:grid-cols-1 xl:grid-cols-2' : 'sm:grid-cols-2 xl:grid-cols-3'}`}>
+            <div className="grid grid-cols-1 gap-4 pb-28 sm:grid-cols-2 xl:grid-cols-3">
               {visibleRooms.map((r, i) => {
                 const key = roomKey(r.resortId, r.roomTypeId);
                 const priced = searched?.avail[key];
-                const unavailable = !!searched && !priced;
+                // The property system lists this room without a guest limit, so it can't be priced for any dates.
+                const noGuestLimit = r.maxOccupancy < 1;
+                const unavailable = !!searched && !priced && !searched.unchecked.includes(r.resortId);
                 const plan = priced ? chosenPlan[key] ?? cheapestPlan(priced) : 'EP';
                 const planPrice = priced?.plans.find((p) => p.plan === plan) ?? priced?.plans[0];
                 
@@ -948,41 +1224,72 @@ export function SearchPage() {
                     ).length
                   : 0;
                 const isLimitReached = priced ? overlappingInCart >= priced.availableCount : false;
+                // Rooms still free for these dates after the ones already in this booking.
+                const roomsLeft = priced ? Math.max(0, priced.availableCount - overlappingInCart) : 0;
                 
                 return (
                   <div key={key} className={`animate-fade-up overflow-hidden rounded-2xl border bg-white dark:bg-slate-900 transition-all duration-300 ${unavailable ? 'border-slate-200 dark:border-slate-800/60 opacity-55' : 'border-slate-200 dark:border-slate-800/40 hover:shadow-md hover:-translate-y-0.5'}`} style={{ animationDelay: `${i * 30}ms` }}>
                     {/* Header Image Illustration */}
-                    <div className={`relative flex h-32 items-center justify-center bg-gradient-to-br ${gradientFor(r.roomTypeId)} text-blue-500 dark:text-blue-400`}>
-                      <Icons.resorts className="h-10 w-10 opacity-80" />
+                    <div className={`relative flex h-44 items-center justify-center bg-gradient-to-br ${gradientFor(r.roomTypeId)} text-blue-500 dark:text-blue-400`}>
+                      {r.images.length > 0 ? (
+                        <PhotoCarousel images={r.images} alt={r.roomTypeName} />
+                      ) : (
+                        <Icons.resorts className="h-10 w-10 opacity-80" />
+                      )}
                       <span className="absolute right-3 top-3">
-                        {priced ? <Badge tone={priced.availableCount <= 3 ? 'amber' : 'green'}>{priced.availableCount} available</Badge>
+                        {priced ? <Badge tone={roomsLeft === 0 ? 'red' : roomsLeft <= 3 ? 'amber' : 'green'}>{roomsLeft === 0 ? 'All added' : `${roomsLeft} left`}</Badge>
+                          : noGuestLimit ? <Badge tone="slate">Not bookable yet</Badge>
                           : unavailable ? <Badge tone="red">Sold out</Badge>
-                            : <Badge tone="slate">Max Sleeps: {r.maxOccupancy}</Badge>}
+                            : null}
                       </span>
                     </div>
 
                     <div className="p-4">
                       <div className="font-bold text-slate-800 dark:text-white leading-tight">{r.roomTypeName}</div>
-                      <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">{r.resortName} · {r.location}</div>
+                      <div className="text-[11px] text-slate-400 dark:text-slate-500 mt-1">{[r.resortName, r.location].filter(Boolean).join(' · ')}</div>
+                      <div className="mt-2 inline-flex items-center gap-1.5 text-sm text-[var(--muted)]">
+                        <Icons.agents className="h-4 w-4" />
+                        Max occupancy: <span className="text-[var(--ink)]">{noGuestLimit ? 'not set' : `${r.maxOccupancy} guest${r.maxOccupancy === 1 ? '' : 's'}`}</span>
+                        {!noGuestLimit && r.maxChildren !== undefined && (
+                          <span>
+                            · up to <span className="text-[var(--ink)]">{r.maxChildren} child{r.maxChildren === 1 ? '' : 'ren'}</span>
+                          </span>
+                        )}
+                      </div>
+                      {priced && (
+                        <div className="mt-3 text-sm">
+                          <div className="flex items-center gap-2">
+                            <span className={`h-2 w-2 shrink-0 rounded-full ${roomsLeft === 0 ? 'bg-red-500' : roomsLeft <= 3 ? 'bg-amber-500' : 'bg-emerald-500'}`} />
+                            <span className="text-[var(--ink)]">
+                              {priced.availableCount} room{priced.availableCount === 1 ? '' : 's'} available
+                            </span>
+                          </div>
+                          {overlappingInCart > 0 && (
+                            <div className="mt-0.5 pl-4 text-[var(--muted)]">
+                              {overlappingInCart} in your booking · {roomsLeft === 0 ? 'none left' : `${roomsLeft} left`}
+                            </div>
+                          )}
+                        </div>
+                      )}
 
                       {priced ? (
                         <>
                           {/* Segmented plan pricing selector */}
-                          <div className="mt-4 flex gap-1 bg-slate-50 dark:bg-slate-950 p-1 rounded-xl">
+                          <div className="mt-4 flex gap-1 rounded-xl bg-[var(--inner)] p-1">
                             {sortedPlans(priced).map((p) => {
                               const on = p.plan === plan;
                               return (
                                 <button
                                   key={p.plan}
                                   onClick={() => setChosenPlan((s) => ({ ...s, [key]: p.plan }))}
-                                  className={`flex-1 rounded-lg py-1 px-1 text-center transition-all ${
+                                  className={`min-w-0 flex-1 rounded-lg px-1 py-2 text-center transition-all ${
                                     on
-                                      ? 'bg-blue-600 text-white shadow-sm font-semibold'
-                                      : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300'
+                                      ? 'bg-[var(--primary)] text-[var(--on-primary)] shadow-sm'
+                                      : 'text-[var(--ink)] hover:bg-[var(--line)]'
                                   }`}
                                 >
-                                  <div className="text-[9px] uppercase tracking-wide">{p.plan}</div>
-                                  <div className="text-[10px] font-bold mt-0.5">{inr(p.priceTotal)}</div>
+                                  <div className={`text-[11px] uppercase tracking-wide ${on ? 'opacity-70' : 'text-[var(--muted)]'}`}>{p.plan}</div>
+                                  <div className="mt-0.5 text-[13px] tabular-nums">{inr(p.priceTotal)}</div>
                                 </button>
                               );
                             })}
@@ -990,20 +1297,43 @@ export function SearchPage() {
                           
                           <div className="mt-4 flex items-end justify-between border-t border-slate-100 dark:border-slate-800 pt-3">
                             <div>
-                              <div className="text-base font-extrabold text-slate-800 dark:text-white">{inr(planPrice!.priceTotal)}</div>
-                              <div className="text-[10px] text-slate-400 dark:text-slate-500">
-                                {priced.nights === 0 ? 'Day use same-day' : `${inr(planPrice!.pricePerNight)}/night · ${priced.nights} night${priced.nights === 1 ? '' : 's'}`}
+                              <div className="text-lg tabular-nums text-[var(--ink)]">{inr(planPrice!.priceTotal)}</div>
+                              <div className="text-xs text-[var(--muted)]">
+                                {priced.nights === 1
+                                  ? 'Total for 1 night'
+                                  : `${inr(planPrice!.pricePerNight)} per night × ${priced.nights} nights`}
                               </div>
                             </div>
-                            <Button variant={isLimitReached ? "secondary" : "primary"} disabled={isLimitReached} onClick={() => addRoom(r, priced)} className="rounded-xl px-4 py-2 font-bold text-xs shadow-sm">
-                              {isLimitReached ? 'Max added' : '+ Add room'}
-                            </Button>
+                            {isLimitReached ? (
+                              // Every free room of this type is already in the booking: go finish it.
+                              <Button variant="primary" onClick={() => setIsCartOpen(true)} className="rounded-xl px-4 py-2 font-bold text-xs shadow-sm">
+                                Review &amp; Book →
+                              </Button>
+                            ) : (
+                              <Button variant="primary" onClick={() => addRoom(r, priced, searched!.occ)} className="rounded-xl px-4 py-2 font-bold text-xs shadow-sm">
+                                + Add room
+                              </Button>
+                            )}
                           </div>
                         </>
+                      ) : noGuestLimit ? (
+                        <div className="mt-4 border-t border-slate-100 dark:border-slate-800 pt-3">
+                          <div className="flex items-end justify-between gap-3">
+                            <div>
+                              <div className="text-[9px] text-slate-400 uppercase tracking-wider">Indicative rate</div>
+                              <div className="text-base font-extrabold text-slate-850 dark:text-white">{inr(r.indicativePricePerNight)}</div>
+                              <div className="text-[9px] text-slate-400">per night base</div>
+                            </div>
+                            <Button variant="secondary" onClick={() => setCheckingRoom(r)} aria-label={`Check availability of ${r.roomTypeName}`} className="rounded-xl text-xs font-bold py-2 px-3.5">
+                              Check availability
+                            </Button>
+                          </div>
+                          <div className="mt-2 text-xs text-[var(--muted)]">Can’t be booked until the hotel sets a guest limit.</div>
+                        </div>
                       ) : unavailable ? (
                         <div className="mt-4 flex items-center justify-between border-t border-slate-100 dark:border-slate-800 pt-3">
-                          <div className="text-[11px] text-slate-400">Unsuited dates selected.</div>
-                          <Button variant="secondary" onClick={nudgeDates} className="rounded-xl text-xs py-1.5 px-3">Try other dates</Button>
+                          <div className="text-[11px] text-slate-400">Not available for these dates.</div>
+                          <Button variant="secondary" onClick={() => setCheckingRoom(r)} aria-label={`Try other dates for ${r.roomTypeName}`} className="rounded-xl text-xs py-1.5 px-3">Try other dates</Button>
                         </div>
                       ) : (
                         <div className="mt-4 flex items-end justify-between border-t border-slate-100 dark:border-slate-800 pt-3">
@@ -1012,8 +1342,8 @@ export function SearchPage() {
                             <div className="text-base font-extrabold text-slate-850 dark:text-white">{inr(r.indicativePricePerNight)}</div>
                             <div className="text-[9px] text-slate-400">per night base</div>
                           </div>
-                          <Button variant="primary" onClick={() => (datesValid ? runSearch() : nudgeDates())} className="rounded-xl text-xs font-bold py-2 px-3.5 shadow-sm">
-                            {datesValid ? 'Check price' : 'Select dates'}
+                          <Button variant="primary" onClick={() => setCheckingRoom(r)} aria-label={`Check availability of ${r.roomTypeName}`} className="rounded-xl text-xs font-bold py-2 px-3.5 shadow-sm">
+                            Check availability
                           </Button>
                         </div>
                       )}
@@ -1025,50 +1355,47 @@ export function SearchPage() {
           )}
         </div>
 
-        {/* Right Side: Desktop sticky sidebar checkout panel */}
-        {cart.length > 0 && (
-          <aside className="hidden lg:block w-[35%] sticky top-20 bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/40 rounded-2xl p-5 shadow-sm space-y-4">
-            {renderCheckoutPanel()}
-          </aside>
-        )}
-
-        {/* Desktop display of results card (if checkout success is set, but cart is empty) */}
-        {!cart.length && result && (
-          <aside className="hidden lg:block w-[35%] sticky top-20 bg-white dark:bg-slate-900 border border-slate-200/50 dark:border-slate-800/40 rounded-2xl p-5 shadow-sm">
-            {renderCheckoutPanel()}
-          </aside>
-        )}
       </div>
 
-      {/* Mobile Sticky Floating Review Bar (sits above glass bottom navigation) */}
-      {cart.length > 0 && (
-        <div className="fixed inset-x-0 bottom-20 lg:hidden z-40 px-4">
-          <div className="glass-nav mx-auto max-w-md rounded-2xl px-4 py-3 shadow-lg flex items-center justify-between gap-3 border border-white/20 dark:border-slate-800/50">
-            <div>
-              <div className="text-xs font-bold text-slate-850 dark:text-white">
-                {cart.length} room{cart.length === 1 ? '' : 's'} Selected
-              </div>
-              <div className="text-[10px] text-slate-500 font-medium">{inr(cartTotal)} total value</div>
-            </div>
-            <Button variant="primary" onClick={() => setIsCartOpen(true)} className="rounded-xl px-4 py-2 font-bold text-xs shadow-md">
-              Review &amp; Book →
-            </Button>
-          </div>
-        </div>
+      {checkingRoom && (
+        <RoomAvailabilityModal
+          room={checkingRoom}
+          initial={{
+            // The dates from the search bar when they are usable, else tomorrow for one night.
+            checkIn: datesValid ? occ.checkIn : addDaysStr(today, 1),
+            checkOut: datesValid ? occ.checkOut : addDaysStr(today, 2),
+            adults: occ.adults,
+            children: occ.children,
+            extraBeds: occ.extraBeds,
+          }}
+          minCheckIn={today}
+          maxCheckIn={maxCheckIn}
+          maxNights={MAX_STAY_NIGHTS}
+          addDays={addDaysStr}
+          onClose={() => setCheckingRoom(null)}
+          onAdd={(priced, stay) => {
+            addRoom(checkingRoom, priced, { ...stay, childAges: Array.from({ length: stay.children }, () => DEFAULT_CHILD_AGE) });
+            setCheckingRoom(null);
+          }}
+        />
       )}
 
-      {/* Mobile Sliding Bottom Sheet drawer */}
-      {isCartOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
+      {/* Booking dialog: opens when a room is added. Centred on desktop, a bottom sheet on phones. */}
+      {isCartOpen && cart.length > 0 && (
+        <div className="fixed inset-0 z-50 lg:flex lg:items-center lg:justify-center lg:p-6">
           <div className="absolute inset-0 bg-slate-950/40 backdrop-blur-xs" onClick={() => setIsCartOpen(false)} />
-          <div className="absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-3xl bg-white dark:bg-slate-950 shadow-2xl animate-slide-up border-t border-slate-200/50 dark:border-slate-850/60 flex flex-col pb-6">
+          <div className="modal-text absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-3xl bg-white dark:bg-slate-950 shadow-2xl animate-slide-up border-t border-slate-200/50 dark:border-slate-850/60 flex flex-col pb-6 lg:relative lg:inset-auto lg:w-[560px] lg:rounded-3xl lg:border lg:pb-2 lg:animate-pop-in">
             <div className="sticky top-0 bg-white dark:bg-slate-950 px-5 py-4 border-b border-slate-100 dark:border-slate-800/50 flex items-center justify-between z-10">
               <div>
-                <h3 className="text-sm font-bold text-slate-800 dark:text-white">Checkout Details</h3>
-                <span className="text-[11px] text-slate-450 dark:text-slate-500 font-medium">{cart.length} room{cart.length === 1 ? '' : 's'} · {inr(cartTotal)}</span>
+                <h3 className="text-xl text-[var(--ink)]">Review &amp; Book</h3>
+                <span className="text-sm text-[var(--muted)]">{cart.length} room{cart.length === 1 ? '' : 's'} · {inr(cartTotal)}</span>
               </div>
-              <button onClick={() => setIsCartOpen(false)} className="text-xs font-bold text-slate-400 hover:text-slate-650">
-                Close
+              <button
+                onClick={() => setIsCartOpen(false)}
+                aria-label="Close"
+                className="flex h-10 w-10 items-center justify-center rounded-full border border-[var(--field-border)] text-[var(--ink)] transition-colors hover:bg-[var(--inner)]"
+              >
+                <PiXLight className="h-4 w-4" />
               </button>
             </div>
             <div className="p-5 space-y-4 overflow-y-auto flex-1 custom-scrollbar">
@@ -1078,11 +1405,11 @@ export function SearchPage() {
         </div>
       )}
 
-      {/* Mobile display of checkout success if cart is empty but success results are set */}
-      {!cart.length && result && !isCartOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-slate-955/40" onClick={closeCheckout} />
-          <div className="absolute inset-x-0 bottom-0 rounded-t-3xl bg-white dark:bg-slate-950 p-5 shadow-2xl animate-slide-up">
+      {/* Booking result (after booking): same dialog shape */}
+      {!cart.length && result && (
+        <div className="fixed inset-0 z-50 lg:flex lg:items-center lg:justify-center lg:p-6">
+          <div className="absolute inset-0 bg-slate-950/40" onClick={closeCheckout} />
+          <div className="modal-text absolute inset-x-0 bottom-0 max-h-[85vh] overflow-y-auto rounded-t-3xl bg-white dark:bg-slate-950 p-5 shadow-2xl animate-slide-up lg:relative lg:inset-auto lg:w-[560px] lg:rounded-3xl lg:animate-pop-in">
             <div className="flex justify-between items-center mb-3">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Success Details</span>
               <button onClick={closeCheckout} className="text-xs font-bold text-slate-400">Close</button>

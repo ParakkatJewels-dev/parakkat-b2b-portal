@@ -1,12 +1,13 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link, useNavigate, useParams } from '../lib/router';
+import { useNavigate, useParams } from '../lib/router';
 import { AppShell } from '../components/layout/AppShell';
 import { Skeleton, SkeletonForm, SkeletonStats } from '../components/ui/Skeleton';
 import { Badge, Button, Card, Modal, PageHeader, Stat, Toggle, inr } from '../components/ui/kit';
 import * as agentsApi from '../api/agents.api';
 import type { AgentDetail, Permissions } from '../api/agents.api';
 import { useAuth } from '../hooks/useAuth';
+import { AlertMessage } from '../components/ui/AlertMessage';
 
 const PERM_LABELS: { key: keyof Permissions; label: string }[] = [
   { key: 'canBook', label: 'Create bookings' },
@@ -95,10 +96,6 @@ export function AgentDetailPage() {
 
   return (
     <AppShell title="Agent Detail">
-      <Link to={backTo} className="text-sm text-slate-500 hover:underline">
-        ← Back to agents
-      </Link>
-
       <PageHeader
         title={agent.name ?? agent.email}
         subtitle={isAdmin ? agent.agencyName : agent.email}
@@ -132,7 +129,7 @@ export function AgentDetailPage() {
         <Badge tone={agent.mfaEnabled ? 'blue' : 'slate'}>{agent.mfaEnabled ? '2FA enabled' : '2FA not set up'}</Badge>
       </div>
 
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Stat label="Total bookings" value={agent.stats.totalBookings} tone="blue" />
@@ -295,7 +292,7 @@ function PermissionsBlock({
 
   return (
     <div>
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
       <div className="space-y-2">
         {PERM_LABELS.map((p) => (
           <div key={p.key} className="flex items-center justify-between">

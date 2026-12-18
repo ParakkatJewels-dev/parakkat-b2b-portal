@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AppShell } from '../../components/layout/AppShell';
 import { Badge, Button, DataTable, Modal, PageHeader, SearchInput, Stat, Tabs, Toolbar, inr, type Column } from '../../components/ui/kit';
-import { SkeletonRows } from '../../components/ui/Skeleton';
 import * as bookingApi from '../../api/booking.api';
 import type { GuestSummary } from '../../api/booking.api';
 
@@ -70,13 +69,7 @@ export function GuestsPage() {
         <SearchInput value={q} onChange={setQ} placeholder="Search guests…" />
       </Toolbar>
 
-      {isLoading ? (
-        <div className="overflow-hidden rounded-xl border border-slate-200 bg-white">
-          <table className="w-full text-sm"><tbody><SkeletonRows rows={6} cols={7} /></tbody></table>
-        </div>
-      ) : (
-        <DataTable columns={columns} rows={rows} rowKey={(g) => g.key} empty="No guests yet — they appear here once you record bookings with guest details." />
-      )}
+      <DataTable columns={columns} rows={rows} rowKey={(g) => g.key} empty="No guests yet — they appear here once you record bookings with guest details." loading={isLoading} resetPageOn={`${tab} ${q}`} />
 
       {selected && (
         <Modal title={selected.name} onClose={() => setSelected(null)} wide>

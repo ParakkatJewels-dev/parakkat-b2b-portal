@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Button, Field, Input } from '../components/ui/kit';
 import * as authApi from '../api/auth.api';
 import { useAuthStore } from '../store/authStore';
+import { AlertMessage } from '../components/ui/AlertMessage';
 
 /**
  * v3 §10.2 — self-service password change. Enforces the password policy client-
@@ -47,8 +48,8 @@ export function ChangePasswordCard() {
   return (
     <div className="max-w-md rounded-xl border border-slate-200 bg-white p-4">
       <div className="mb-3 text-sm font-semibold text-slate-700">Change password</div>
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
-      {done && <p className="mb-3 rounded-lg bg-green-50 px-3 py-2 text-sm text-green-700">Password updated. Other devices have been signed out.</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
+      <AlertMessage type="success" message={done && 'Password updated. Other devices have been signed out.'} onClose={() => setDone(false)} />
       <div className="space-y-3">
         <Field label="Current password"><Input type="password" value={current} onChange={(e) => setCurrent(e.target.value)} /></Field>
         <Field label="New password"><Input type="password" value={next} onChange={(e) => setNext(e.target.value)} /></Field>

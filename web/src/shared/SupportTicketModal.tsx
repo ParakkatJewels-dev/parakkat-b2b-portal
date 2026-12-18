@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { SkeletonLines } from '../components/ui/Skeleton';
 import { Badge, Button, Field, Input, Modal, Select, type Tone } from '../components/ui/kit';
 import * as supportApi from '../api/support.api';
 import type { SupportPriority, SupportStatus } from '../api/support.api';
+import { AlertMessage } from '../components/ui/AlertMessage';
 
 export const STATUS_TONE: Record<SupportStatus, Tone> = { OPEN: 'red', PENDING: 'amber', RESOLVED: 'green', CLOSED: 'slate' };
 export const PRIORITY_TONE: Record<SupportPriority, Tone> = { HIGH: 'red', MEDIUM: 'amber', LOW: 'slate' };
@@ -30,7 +32,7 @@ export function TicketModal({ id, isAdmin, onClose }: { id: string; isAdmin?: bo
   return (
     <Modal title={ticket ? ticket.subject : 'Ticket'} onClose={onClose} wide footer={<Button onClick={onClose}>Close</Button>}>
       {isLoading || !ticket ? (
-        <p className="text-sm text-slate-400">Loading…</p>
+        <SkeletonLines rows={5} />
       ) : (
         <>
           <div className="mb-3 flex flex-wrap items-center gap-2 text-sm">
@@ -120,7 +122,7 @@ export function RaiseTicketModal({ onClose, onCreated }: { onClose: () => void; 
         </>
       }
     >
-      {error && <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      <AlertMessage message={error} onClose={() => setError(null)} />
       <div className="space-y-3">
         <Field label="Subject"><Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Brief summary of your issue" /></Field>
         <div className="grid grid-cols-2 gap-3">

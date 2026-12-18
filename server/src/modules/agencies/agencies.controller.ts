@@ -2,9 +2,7 @@ import type { Request, Response } from 'express';
 import * as agenciesService from './agencies.service';
 
 export async function list(req: Request, res: Response): Promise<void> {
-  const page = Number(req.query.page ?? 1);
-  const pageSize = Math.min(Number(req.query.pageSize ?? 20), 100);
-  const result = await agenciesService.listAgencies({ page, pageSize });
+  const result = await agenciesService.listAgencies(req.query as unknown as agenciesService.ListAgenciesParams);
   res.status(200).json(result);
 }
 

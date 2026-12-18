@@ -14,8 +14,17 @@ import {
 import type { BookingState } from '../../types/booking';
 import type { StatusCount } from '../../types/dashboard';
 
-const AXIS = '#94a3b8';
-const GRID = '#eef2f7';
+const AXIS = '#9b988f';
+const GRID = 'rgba(120, 118, 111, 0.16)';
+// The main series is drawn in the text colour (black in light mode, near-white in dark mode):
+// the chart is wrapped in an element whose `color` is the theme ink, and SVG takes currentColor.
+const INK_SERIES = 'currentColor';
+const MONEY_SERIES = '#9b988f'; // warm grey
+const EMPTY_RING = 'rgba(128, 128, 128, 0.18)'; // reads as a soft grey on light and dark cards
+const TOOLTIP = {
+  contentStyle: { borderRadius: 14, border: 'none', boxShadow: '0 8px 24px rgba(0,0,0,0.08)', fontSize: 12 },
+  itemStyle: { padding: 0 },
+};
 
 function shortDay(day: string): string {
   return new Date(day).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
@@ -31,6 +40,7 @@ interface SeriesPoint {
 export function TrendChart({ data, moneyLabel, height = 260 }: { data: SeriesPoint[]; moneyLabel: string; height?: number }) {
   const chartData = data.map((d) => ({ ...d, label: shortDay(d.day) }));
   return (
+    <div className="text-[var(--ink)]">
     <ResponsiveContainer width="100%" height={height}>
       <LineChart data={chartData} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
         <CartesianGrid stroke={GRID} vertical={false} />
@@ -46,12 +56,13 @@ export function TrendChart({ data, moneyLabel, height = 260 }: { data: SeriesPoi
           width={48}
           tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}`)}
         />
-        <Tooltip />
-        <Legend />
-        <Line yAxisId="left" type="monotone" dataKey="bookings" name="Bookings" stroke="#2563eb" strokeWidth={2} dot={{ r: 3 }} />
-        <Line yAxisId="right" type="monotone" dataKey="value" name={moneyLabel} stroke="#38bdf8" strokeWidth={2} dot={{ r: 3 }} />
+        <Tooltip {...TOOLTIP} />
+        <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
+        <Line yAxisId="left" type="monotone" dataKey="bookings" name="Bookings" stroke={INK_SERIES} strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
+        <Line yAxisId="right" type="monotone" dataKey="value" name={moneyLabel} stroke={MONEY_SERIES} strokeWidth={2} strokeDasharray="5 5" dot={false} activeDot={{ r: 4 }} />
       </LineChart>
     </ResponsiveContainer>
+    </div>
   );
 }
 
@@ -69,31 +80,33 @@ export function Donut({
 }) {
   const total = data.reduce((s, d) => s + d.value, 0);
   const fmt = valueFormat ?? ((n: number) => String(n));
+  // With nothing to show, draw a plain grey ring so the chart keeps its shape instead of a gap.
+  const slices = total > 0 ? data : [{ name: 'empty', value: 1, color: EMPTY_RING }];
   return (
-    <div className="flex items-center gap-3">
+    <div className="flex flex-col items-center gap-4">
       <div className="relative h-32 w-32 shrink-0">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
-            <Pie data={data} dataKey="value" nameKey="name" innerRadius={42} outerRadius={62} paddingAngle={2}>
-              {data.map((d) => (
+            <Pie data={slices} dataKey="value" nameKey="name" innerRadius={44} outerRadius={62} paddingAngle={total > 0 ? 3 : 0} cornerRadius={6} stroke="none" isAnimationActive={total > 0}>
+              {slices.map((d) => (
                 <Cell key={d.name} fill={d.color} />
               ))}
             </Pie>
-            <Tooltip />
+            {total > 0 && <Tooltip {...TOOLTIP} />}
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="text-base font-semibold leading-none text-slate-900">{centerValue}</span>
-          {centerLabel && <span className="mt-0.5 text-[10px] text-slate-400">{centerLabel}</span>}
+          <span className="text-lg leading-none tabular-nums text-[var(--ink)]">{centerValue}</span>
+          {centerLabel && <span className="mt-1 text-xs text-[var(--muted)]">{centerLabel}</span>}
         </div>
       </div>
-      <ul className="flex-1 space-y-1 text-xs">
+      <ul className="w-full space-y-2 text-sm">
         {data.map((d) => (
-          <li key={d.name} className="flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full" style={{ background: d.color }} />
-            <span className="text-slate-600">{d.name}</span>
-            <span className="ml-auto font-medium text-slate-800">{fmt(d.value)}</span>
-            <span className="w-9 text-right text-slate-400">{total ? Math.round((d.value / total) * 100) : 0}%</span>
+          <li key={d.name} className="flex items-center gap-2">
+            <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: d.color }} />
+            <span className="text-[var(--ink)]">{d.name}</span>
+            <span className="ml-auto tabular-nums text-[var(--ink)]">{fmt(d.value)}</span>
+            <span className="w-10 text-right tabular-nums text-[var(--muted)]">{total ? Math.round((d.value / total) * 100) : 0}%</span>
           </li>
         ))}
       </ul>
@@ -115,26 +128,27 @@ const STATE_COLOR: Record<BookingState, string> = {
 
 export function StatusDonut({ data }: { data: StatusCount[] }) {
   const total = data.reduce((s, d) => s + d.count, 0);
-  const chartData = data.map((d) => ({ name: d.state, value: d.count }));
+  const counted = data.map((d) => ({ name: d.state, value: d.count }));
+  const chartData = total > 0 ? counted : [{ name: 'empty', value: 1 }];
   return (
-    <div className="flex items-center gap-4">
+    <div className="flex flex-col items-center gap-4">
       <div className="relative h-44 w-44 shrink-0">
         <ResponsiveContainer width="100%" height="100%">
           <PieChart>
-            <Pie data={chartData} dataKey="value" nameKey="name" innerRadius={54} outerRadius={78} paddingAngle={2}>
+            <Pie data={chartData} dataKey="value" nameKey="name" innerRadius={56} outerRadius={78} paddingAngle={3} cornerRadius={6} stroke="none">
               {chartData.map((d) => (
-                <Cell key={d.name} fill={STATE_COLOR[d.name as BookingState] ?? '#cbd5e1'} />
+                <Cell key={d.name} fill={total > 0 ? (STATE_COLOR[d.name as BookingState] ?? '#cbd5e1') : EMPTY_RING} />
               ))}
             </Pie>
-            <Tooltip />
+            <Tooltip {...TOOLTIP} />
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-xl font-semibold text-slate-900">{total}</span>
-          <span className="text-xs text-slate-400">Total</span>
+          <span className="text-xl tabular-nums text-[var(--ink)]">{total}</span>
+          <span className="text-xs text-[var(--muted)]">Total</span>
         </div>
       </div>
-      <ul className="flex-1 space-y-1.5 text-sm">
+      <ul className="w-full min-w-0 space-y-2 text-sm">
         {data.map((d) => (
           <li key={d.state} className="flex items-center justify-between">
             <span className="flex items-center gap-2 text-slate-600">
