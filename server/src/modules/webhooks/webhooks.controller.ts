@@ -1,13 +1,16 @@
 import { z } from 'zod';
 import type { Request, Response } from 'express';
+import { env } from '../../config/env';
 import { verifyDigioSignature } from '../../lib/digio';
 import { verifyPaymentSignature } from '../../lib/payments';
 import { prisma } from '../../lib/prisma';
 import { logger } from '../../lib/logger';
+import { verifyMetaSignature } from '../../lib/whatsapp/metaWhatsApp';
 import { ApiError } from '../../utils/apiError';
 import { recordAuditLogSafe } from '../audit/audit.service';
 import { processWebhook } from '../verification/verification.service';
 import { digioWebhookSchema } from '../verification/verification.schema';
+import { handleWebhook } from '../whatsapp/roomShare.service';
 
 const SIGNATURE_HEADER = 'x-digio-signature';
 
@@ -77,4 +80,21 @@ export async function handlePaymentWebhook(req: Request, res: Response): Promise
     data: { status: parsed.data.status, completedAt: new Date() },
   });
   res.status(200).json({ outcome: 'applied' });
+}
+
+export function verifyWhatsAppWebhook(req: Request, res: Response): void {
+  const { 'hub.mode': mode, 'hub.verify_token': token, 'hub.challenge': challenge } = req.query;
+  if (!env.WHATSAPP_WEBHOOK_VERIFY_TOKEN || mode !== 'subscribe' || token !== env.WHATSAPP_WEBHOOK_VERIFY_TOKEN) {
+    throw ApiError.forbidden('Wrong verify token');
+  }
+  res.status(200).type('text/plain').send(String(challenge ?? ''));
+}
+
+export async function handleWhatsAppWebhook(req: Request, res: Response): Promise<void> {
+  if (!verifyMetaSignature(req.rawBody, req.header('x-hub-signature-256'))) {
+    logger.warn('Rejected WhatsApp webhook: invalid signature');
+    throw ApiError.unauthorized('Invalid webhook signature');
+  }
+  await handleWebhook(req.body);
+  res.sendStatus(200);
 }

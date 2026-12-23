@@ -64,7 +64,7 @@ export function BookingsPage() {
     <AppShell>
       <div className="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
-          <h1 className="text-xl font-bold text-slate-900 dark:text-white">My Bookings</h1>
+          <h1 className="text-slate-900 dark:text-white">My Bookings</h1>
           <p className="text-xs text-slate-500 mt-0.5">Manage, track statuses and settle pending bookings.</p>
         </div>
         <Link to="/book" className="rounded-xl bg-blue-600 hover:bg-blue-700 text-white px-4 py-2.5 text-sm font-semibold shadow-sm transition-all text-center">
@@ -168,7 +168,7 @@ export function BookingsPage() {
             <table className="w-full min-w-[700px] border-collapse text-sm">
               <thead>
                 <tr className="border-b border-slate-200 dark:border-slate-800/60 bg-slate-50/50 dark:bg-slate-900/60 text-left text-xs uppercase font-bold text-slate-450 tracking-wider">
-                  <th className="px-5 py-3.5">Resort / Room</th>
+                  <th className="px-5 py-3.5">Property / Room</th>
                   <th className="px-5 py-3.5">Stay Dates</th>
                   <th className="px-5 py-3.5">Agency Price</th>
                   <th className="px-5 py-3.5">Status</th>

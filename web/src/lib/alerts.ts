@@ -1,5 +1,4 @@
 import type { SweetAlertIcon } from 'sweetalert2';
-import { PORTAL_FONT } from '../auth/AuthLayout';
 
 const loadSwal = () => import('sweetalert2').then((m) => m.default);
 
@@ -26,10 +25,6 @@ const SECONDARY = `${BUTTON} bg-[var(--surface)] text-[var(--ink)] ring-1 ring-i
 
 const shared = {
   buttonsStyling: false,
-  // The portal's fonts and colours are scoped to its root element, which alerts render outside of.
-  willOpen: (popup: HTMLElement) => {
-    popup.style.fontFamily = String(PORTAL_FONT.fontFamily);
-  },
 };
 const popup = { ...shared, heightAuto: false }; // else SweetAlert2 overrides the page's full-height layout
 const classes = (confirmButton: string) => ({ container: 'portal portal-alert', confirmButton, cancelButton: SECONDARY });
@@ -42,18 +37,18 @@ export async function showAlert(type: SweetAlertIcon & keyof typeof TITLES, mess
   await Swal.fire({ ...popup, icon: type, title, text: message, confirmButtonText: 'OK', customClass: classes(PRIMARY) });
 }
 
-/** A short message in the corner that goes away by itself. */
+/** A short message in the middle of the screen that goes away by itself. The page stays usable around it. */
 export async function showToast(type: 'success' | 'info' | 'warning', message: string): Promise<void> {
   const Swal = await loadSwal();
   await Swal.fire({
     ...shared,
     toast: true,
-    position: 'top-end',
+    position: 'center',
     icon: type,
     title: message,
     showConfirmButton: false,
     showCloseButton: true,
-    timer: 4000,
+    timer: 3000,
     timerProgressBar: true,
     didOpen: (toast) => {
       // Give people time to read it while they point at it.

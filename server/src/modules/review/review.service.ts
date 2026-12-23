@@ -6,6 +6,7 @@ import { transitionApplication } from '../lifecycle/lifecycle.service';
 import { reinitiateChecks } from '../verification/verification.service';
 import { notify } from '../notifications/notification.service';
 import type { NotificationPayload } from '../notifications/templates';
+import { openItems, readChecklist } from './reviewChecklist';
 
 interface Actor {
   actorId: string;
@@ -22,8 +23,20 @@ async function notifyApplicant(applicationId: string, payload: NotificationPaylo
   );
 }
 
+const CHECKLIST_LABELS: Record<string, string> = {
+  CONTACT_VERIFIED: 'contact verified',
+  DOCUMENTS_MATCH: 'documents match',
+  DUPLICATE_CHECKED: 'duplicates checked',
+  GENUINE_BUSINESS: 'genuine travel business',
+};
+
 export async function approveApplication(applicationId: string, actor: Actor): Promise<void> {
   const application = await prisma.agencyApplication.findUnique({ where: { id: applicationId } });
+  // Onboarding SOP §3: approve only once every check has been done and recorded.
+  const open = application ? openItems(readChecklist(application.reviewChecklist)) : [];
+  if (open.length > 0) {
+    throw ApiError.conflict(`Tick the review checklist first: ${open.map((i) => CHECKLIST_LABELS[i]).join(', ')}`);
+  }
   await transitionApplication(applicationId, 'APPROVED', actor, {
     data: { decision: 'approved', decidedAt: new Date(), decidedById: actor.actorId },
     reason: 'Application approved',

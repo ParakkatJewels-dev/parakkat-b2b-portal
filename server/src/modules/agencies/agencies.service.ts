@@ -393,7 +393,45 @@ export async function getAgencyDetail(id: string) {
     outstanding: Math.max(0, invoiced - settled),
   };
 
-  return { ...agency, stats };
+  const relationshipManager = agency.relationshipManagerId
+    ? await prisma.user.findUnique({ where: { id: agency.relationshipManagerId }, select: { id: true, name: true, email: true } })
+    : null;
+
+  return { ...agency, stats, monitoring: await agencyMonitoring(id), relationshipManager };
+}
+
+/** Booking states that never became a stay: left out of room nights and revenue. */
+const NOT_A_STAY = ['DRAFT', 'AWAITING_PAYMENT', 'CANCELLED', 'EXPIRED'] as const;
+
+/**
+ * Onboarding SOP §8: how an agency is doing, for tier reviews and spotting inactive partners. Revenue is
+ * what the agency pays (its net price), over bookings that were not cancelled or left unpaid.
+ */
+export async function agencyMonitoring(agencyId: string) {
+  const since90 = new Date(Date.now() - 90 * 24 * 60 * 60 * 1000);
+  const [made, cancelled, stays, last, recent] = await Promise.all([
+    prisma.booking.count({ where: { agencyId, state: { notIn: ['DRAFT', 'EXPIRED'] } } }),
+    prisma.booking.count({ where: { agencyId, state: 'CANCELLED' } }),
+    prisma.booking.aggregate({
+      where: { agencyId, state: { notIn: [...NOT_A_STAY] } },
+      _sum: { nights: true, agencyPrice: true },
+      _count: true,
+    }),
+    prisma.booking.findFirst({ where: { agencyId, state: { notIn: ['DRAFT'] } }, orderBy: { createdAt: 'desc' }, select: { createdAt: true } }),
+    prisma.booking.count({ where: { agencyId, state: { notIn: ['DRAFT', 'EXPIRED'] }, createdAt: { gte: since90 } } }),
+  ]);
+  const roomNights = stays._sum.nights ?? 0;
+  const netRevenue = Number(stays._sum.agencyPrice ?? 0);
+  return {
+    bookings: made,
+    confirmedBookings: stays._count,
+    roomNights,
+    netRevenue,
+    averageDailyRate: roomNights > 0 ? Math.round(netRevenue / roomNights) : 0,
+    cancellationPct: made > 0 ? Math.round((cancelled / made) * 1000) / 10 : 0,
+    bookingsLast90Days: recent,
+    lastBookingAt: last?.createdAt ?? null,
+  };
 }
 
 export interface UpdateAgencyInput {
@@ -444,14 +482,45 @@ export async function updateAgency(
   return updated;
 }
 
+/** Onboarding SOP §5: the agreed terms beyond the tier. A field left out is left as it is. */
+export interface ContractTerms {
+  creditPeriodDays?: number | null;
+  cancellationTerms?: string | null;
+  relationshipManagerId?: string | null;
+  agreementVersion?: string | null;
+  contractValidUntil?: string | null;
+}
+
+/** Saves the relationship manager and contract details kept on the agency itself. */
+export async function saveAgencyContract(agencyId: string, contract: ContractTerms): Promise<void> {
+  if (contract.relationshipManagerId) {
+    const manager = await prisma.user.findUnique({ where: { id: contract.relationshipManagerId } });
+    if (!manager || manager.role !== 'ADMIN') throw ApiError.badRequest('Choose a Parakkat staff member as relationship manager');
+  }
+  const data = {
+    ...(contract.relationshipManagerId !== undefined && { relationshipManagerId: contract.relationshipManagerId }),
+    ...(contract.agreementVersion !== undefined && { agreementVersion: contract.agreementVersion || null }),
+    ...(contract.contractValidUntil !== undefined && {
+      contractValidUntil: contract.contractValidUntil ? new Date(contract.contractValidUntil + 'T00:00:00.000Z') : null,
+    }),
+  };
+  if (Object.keys(data).length > 0) await prisma.agency.update({ where: { id: agencyId }, data });
+}
+
 export async function updateAgencyCommercialConfig(
   agencyId: string,
   tier: string,
   actor: Actor,
   overrides?: { markupPct?: number },
+  contract: ContractTerms = {},
 ) {
-  const agency = await prisma.agency.findUnique({ where: { id: agencyId } });
+  const agency = await prisma.agency.findUnique({
+    where: { id: agencyId },
+    include: { commercialConfigurations: { where: { isCurrent: true }, take: 1 } },
+  });
   if (!agency) throw ApiError.notFound('Agency not found');
+  const previous = agency.commercialConfigurations[0];
+  await saveAgencyContract(agencyId, contract);
 
   const preset = getTierPreset(tier);
   if (!preset) {
@@ -479,6 +548,13 @@ export async function updateAgencyCommercialConfig(
         creditLimit: terms.creditLimit,
         paymentTerms: terms.paymentTerms,
         markupPct,
+        // Terms not changed here carry over from the version before.
+        creditPeriodDays:
+          terms.paymentMode === 'CREDIT'
+            ? contract.creditPeriodDays !== undefined ? contract.creditPeriodDays : (previous?.creditPeriodDays ?? null)
+            : null,
+        cancellationTerms:
+          contract.cancellationTerms !== undefined ? contract.cancellationTerms || null : (previous?.cancellationTerms ?? null),
         effectiveFrom: new Date(),
         updatedById: actor.actorId,
         isCurrent: true,

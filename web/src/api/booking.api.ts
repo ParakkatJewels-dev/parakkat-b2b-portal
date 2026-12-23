@@ -1,5 +1,5 @@
 import { httpClient } from './httpClient';
-import type { Booking, BookingState, PricedRoomType, RatePlan, Resort } from '../types/booking';
+import type { Booking, BookingState, PricedRoomType, RatePlan, Resort, RoomFacts } from '../types/booking';
 
 export async function listResorts(): Promise<Resort[]> {
   const res = await httpClient.get('/catalog/resorts');
@@ -13,13 +13,37 @@ export interface BrowseRoom {
   location: string;
   roomTypeId: string;
   roomTypeName: string;
+  /** The group the room type belongs to on the rate sheet, when there is one. */
+  segment?: string;
+  /** How many rooms of this type exist, when known. */
+  totalRooms?: number;
   maxOccupancy: number;
+  /** Who fits, in words, when known: "2 adults + 1 child". */
+  guestsText?: string;
   /** Adult and child limits, when the inventory source provides them. */
   maxAdults?: number;
   maxChildren?: number;
   indicativePricePerNight: number;
+  /** Its rooms by number, with what is known about each. */
+  rooms?: (RoomFacts & { key: string })[];
   /** Photo links, cover first. */
   images: string[];
+}
+
+export interface CategoryRoom extends RoomFacts {
+  key: string;
+  /** The room number as the resort writes it. */
+  code: string;
+  features: string[];
+  /** Free tonight; absent when the reservation sheet does not tell. */
+  free?: boolean;
+  images: string[];
+  videos?: string[];
+}
+
+export async function getCategoryRooms(resortId: string, roomTypeId: string): Promise<CategoryRoom[]> {
+  const res = await httpClient.get('/catalog/category-rooms', { params: { resortId, roomTypeId } });
+  return res.data.rooms;
 }
 
 export async function browseRooms(): Promise<BrowseRoom[]> {
@@ -39,17 +63,26 @@ export interface AvailabilityParams {
   extraBeds?: number;
 }
 
-export async function searchAvailability(params: AvailabilityParams): Promise<PricedRoomType[]> {
+export interface StaySearch {
+  /** The room types that can be booked. */
+  roomTypes: PricedRoomType[];
+  /** Those without a free room, with what the stay would cost. */
+  full: { roomTypeId: string; priceTotal: number }[];
+}
+
+export async function searchAvailability(params: AvailabilityParams): Promise<StaySearch> {
   // v3 §2.2 — child ages travel as a CSV query param (e.g. childAges=4,9).
   const { childAges, ...rest } = params;
   const query = { ...rest, ...(childAges && childAges.length ? { childAges: childAges.join(',') } : {}) };
-  const res = await httpClient.get('/catalog/availability', { params: query });
-  return res.data.roomTypes;
+  const { data } = await httpClient.get('/catalog/availability', { params: query });
+  return { roomTypes: data.roomTypes, full: data.full ?? [] };
 }
 
 /** Live answer for one room type. `room` is null when none is free or it can't be sold for this stay. */
 export interface RoomCheck {
   availableCount: number;
+  /** Set when nobody can say how many are free. */
+  availabilityUnknown?: boolean;
   room: PricedRoomType | null;
 }
 
@@ -73,6 +106,8 @@ export interface CreateBookingInput extends AvailabilityParams {
   plan?: RatePlan;
   // B2B resale layer — per-booking override of the agency default markup.
   resaleMarkupPct?: number;
+  /** A sales agent's coupon code. Saved with the booking for the agent's incentive. */
+  couponCode?: string;
   guest?: GuestInput;
 }
 

@@ -9,6 +9,8 @@ import { checkTypeSchema } from '../verification/verification.schema';
 import * as review from '../review/review.service';
 import * as commercial from '../commercial/commercial.service';
 import * as agreement from '../agreement/agreement.service';
+import { contractSchema } from '../commercial/contract.schema';
+import { CHECKLIST_ITEMS, setChecklistItem } from '../review/reviewChecklist';
 
 // Mounted under /api/applications/:id
 export const applicationActionsRouter = Router({ mergeParams: true });
@@ -24,6 +26,11 @@ const resubmitBody = z.object({
   documentIds: z.array(z.string().uuid()).optional(),
   reason: z.string().min(3).max(1000),
 });
+const checklistBody = z.object({
+  item: z.enum(CHECKLIST_ITEMS),
+  done: z.boolean(),
+  note: z.string().max(1000).nullable().optional(),
+});
 const commercialBody = z.object({
   tier: z.string().min(1),
   overrides: z
@@ -34,6 +41,7 @@ const commercialBody = z.object({
       markupPct: z.number().nonnegative().optional(),
     })
     .optional(),
+  contract: contractSchema.optional(),
 });
 
 /**
@@ -49,6 +57,22 @@ applicationActionsRouter.post(
   asyncHandler(async (req, res) => {
     await review.approveApplication(req.params.id, actorFrom(req.user!));
     res.status(200).json({ ok: true });
+  }),
+);
+
+/**
+ * @openapi
+ * /applications/{id}/review-checklist:
+ *   put: { summary: Tick or untick one item of the reviewer checklist (ADMIN/VERIFIER), tags: [Review], security: [{ bearerAuth: [] }] }
+ */
+applicationActionsRouter.put(
+  '/review-checklist',
+  authenticate,
+  requireRole('ADMIN', 'VERIFIER'),
+  validate({ params: idParam, body: checklistBody }),
+  asyncHandler(async (req, res) => {
+    const checklist = await setChecklistItem(req.params.id, req.body, actorFrom(req.user!));
+    res.status(200).json({ checklist });
   }),
 );
 

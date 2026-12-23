@@ -80,7 +80,7 @@ export function BookingsManager({ title, subtitle }: { title: string; subtitle: 
       ),
     },
     {
-      header: 'Resort / Room',
+      header: 'Property / Room',
       render: (b) => (
         <div>
           <div className="font-medium text-slate-800">{b.resortName}</div>
@@ -143,7 +143,7 @@ export function BookingsManager({ title, subtitle }: { title: string; subtitle: 
       <Tabs tabs={TABS.map((t) => ({ key: t, label: t }))} active={tab} onChange={(k) => setTab(k as Category | 'All')} />
 
       <div className="mb-3">
-        <SearchInput value={q} onChange={setQ} placeholder="Search by ID, guest, resort, room…" />
+        <SearchInput value={q} onChange={setQ} placeholder="Search by ID, guest, property, room…" />
       </div>
 
       <DataTable
@@ -180,7 +180,7 @@ export function BookingsManager({ title, subtitle }: { title: string; subtitle: 
           }
         >
           <div className="grid grid-cols-2 gap-4 text-sm">
-            <Detail label="Resort" value={selected.resortName} />
+            <Detail label="Property" value={selected.resortName} />
             <Detail label="Room type" value={selected.roomTypeName} />
             <Detail label="Check-in" value={formatDate(selected.checkIn)} />
             <Detail label="Check-out" value={formatDate(selected.checkOut)} />

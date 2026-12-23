@@ -13,7 +13,7 @@ import { formatDate } from '../shared/format';
 
 const QUICK_ACTIONS = [
   { label: 'New Booking', to: '/book', primary: true, Icon: PiPlusBold },
-  { label: 'Search Resorts', to: '/book', Icon: PiMagnifyingGlassBold },
+  { label: 'Search Properties', to: '/book', Icon: PiMagnifyingGlassBold },
   { label: 'View My Bookings', to: '/agent/bookings', Icon: PiEyeBold },
 ];
 
@@ -79,7 +79,7 @@ export function AgentDashboard() {
       <PageHeader title="My Overview" subtitle="Your bookings, activity and quick actions at a glance." />
 
       {isLoading && (
-        <div className="space-y-4">
+        <div role="status" aria-label="Loading dashboard" className="space-y-4">
           <SkeletonStats count={4} />
           <div className="grid grid-cols-1 gap-3 lg:grid-cols-3">
             <SkeletonChart className="h-60 lg:col-span-2" />
@@ -99,9 +99,9 @@ export function AgentDashboard() {
             <div className="animate-fade-up bg-[var(--accent-fill)] rounded-[28px] p-6 text-[#151515] relative overflow-hidden">
               
               <div className="relative z-10">
-                <h1 className="text-[28px] leading-tight">Welcome Back!</h1>
+                <h1>Welcome Back!</h1>
                 <p className="mt-1.5 text-[#151515]/70 max-w-xl text-sm sm:text-base">
-                  Easily search resorts, complete bookings instantly, and manage your clients&apos; stays from one place.
+                  Easily search properties, complete bookings instantly, and manage your clients&apos; stays from one place.
                 </p>
                 
                 <div className="mt-5 flex flex-wrap gap-2.5">
@@ -132,21 +132,19 @@ export function AgentDashboard() {
                 return (
                   <div
                     key={k.label}
-                    className={`animate-fade-up glass-card rounded-[22px] p-5 flex items-center justify-between ${colors.bg} ${lift}`}
+                    className={`animate-fade-up glass-card rounded-[22px] p-5 flex flex-col justify-between ${colors.bg} ${lift}`}
                     style={{ animationDelay: `${i * 45}ms` }}
                   >
-                    <div className="flex-1 min-w-0">
-                      <span className="text-sm text-[var(--muted)]">{k.label}</span>
-                      <div className="mt-3 truncate text-[28px] font-bold leading-none tabular-nums text-[var(--ink)]">
+                    <div className="flex items-start justify-between gap-2">
+                      <span className="text-base font-semibold leading-snug text-[var(--ink)] opacity-75">{k.label}</span>
+                      {Icon && <Icon className="h-5 w-5 shrink-0 text-[var(--muted)]" />}
+                    </div>
+                    <div>
+                      <div className="stat-value mt-3 truncate text-[28px] font-bold leading-tight tabular-nums text-[var(--ink)] 2xl:text-[38px]">
                         <CountUp to={k.to} format={k.fmt} />
                       </div>
-                      {k.hint && <div className="mt-0.5 text-[10px] text-slate-400 dark:text-slate-500 truncate">{k.hint}</div>}
+                      {k.hint && <div className="mt-1 truncate text-sm text-[var(--muted)]">{k.hint}</div>}
                     </div>
-                    {Icon && (
-                      <div className={`p-3 rounded-xl ml-3 shrink-0 ${colors.iconBg} ${colors.text}`}>
-                        <Icon className="h-6 w-6" />
-                      </div>
-                    )}
                   </div>
                 );
               })}
@@ -233,9 +231,9 @@ export function AgentDashboard() {
               <div className="animate-fade-up bg-[var(--accent-fill)] rounded-[24px] p-5 text-[#151515] relative overflow-hidden">
                 
                 <div className="relative z-10">
-                  <h1 className="text-2xl leading-tight">Welcome Back!</h1>
+                  <h1>Welcome Back!</h1>
                   <p className="mt-1 text-[#151515]/70 text-xs sm:text-sm max-w-xl">
-                    Search resorts, secure instant bookings, and track client stays seamlessly.
+                    Search properties, secure instant bookings, and track client stays seamlessly.
                   </p>
                   
                   <div className="mt-4 flex flex-wrap gap-2">
@@ -258,7 +256,7 @@ export function AgentDashboard() {
               </div>
 
               {/* Compact KPI Grid */}
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-2 gap-3">
                 {kpis.map((k, i) => {
                   const colors = KPI_COLORS[k.label] || { bg: 'bg-slate-50/50 dark:bg-slate-900/50', text: 'text-slate-600', iconBg: 'bg-slate-100' };
                   const IconName = KPI_ICONS[k.label];
@@ -272,14 +270,14 @@ export function AgentDashboard() {
                       style={{ animationDelay: `${i * 35}ms` }}
                     >
                       <div className="flex-1 min-w-0">
-                        <span className="text-sm text-[var(--muted)]">{k.label}</span>
-                        <div className="mt-2 truncate text-2xl font-bold leading-none tabular-nums text-[var(--ink)]">
+                        <span className="text-base font-semibold leading-snug text-[var(--ink)] opacity-75">{k.label}</span>
+                        <div className="stat-value mt-1.5 truncate text-[26px] font-bold leading-tight tabular-nums text-[var(--ink)]">
                           <CountUp to={k.to} format={k.fmt} />
                         </div>
-                        {k.hint && <div className="mt-0.5 text-[9px] text-slate-400 dark:text-slate-500 truncate">{k.hint}</div>}
+                        {k.hint && <div className="mt-0.5 text-sm text-[var(--muted)] truncate">{k.hint}</div>}
                       </div>
                       {Icon && (
-                        <div className={`p-2.5 rounded-lg ml-2 shrink-0 ${colors.iconBg} ${colors.text}`}>
+                        <div className={`p-2.5 rounded-lg ml-2 shrink-0 lg:hidden ${colors.iconBg} ${colors.text}`}>
                           <Icon className="h-5 w-5" />
                         </div>
                       )}

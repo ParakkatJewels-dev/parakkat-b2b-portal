@@ -39,7 +39,7 @@ export function NotificationsPage() {
             onClose={() => setSent(null)}
           />
           <div className="space-y-3 rounded-xl border border-slate-200 bg-white p-4">
-            <Field label="Subject"><Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Monsoon Special — 20% off all resorts" /></Field>
+            <Field label="Subject"><Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="e.g. Monsoon Special — 20% off all properties" /></Field>
             <Field label="Message">
               <textarea
                 rows={6}

@@ -196,6 +196,32 @@ export function composeFromNightly(
   };
 }
 
+/** What an agency's commercial configuration says about its prices. */
+export interface AgencyTerms {
+  tier: string;
+  markupPct: number;
+}
+
+/**
+ * The rates an agency is priced from. Where the source sets a final price per tier, that price
+ * replaces the net rate and no markup is added; otherwise the agency's markup applies. Null when the
+ * source prices by tier but not for this agency's tier: such a room must not be sold at a guess.
+ * With a sales person's coupon code the room is priced as typed, without what agents pay on top.
+ */
+export function ratesForAgency(rates: RoomTypeRates, terms: AgencyTerms, { coupon = false }: { coupon?: boolean } = {}): { rates: RoomTypeRates; markupPct: number } | null {
+  const nights = rates.ratePlans.flatMap((p) => p.dailyRates);
+  if (!nights.some((d) => d.tierRates)) return { rates, markupPct: terms.markupPct };
+  const tier = terms.tier.toUpperCase();
+  if (nights.some((d) => d.tierRates?.[tier] === undefined)) return null;
+  return {
+    rates: {
+      ...rates,
+      ratePlans: rates.ratePlans.map((p) => ({ ...p, dailyRates: p.dailyRates.map((d) => ({ ...d, rate: (coupon && d.typedTierRates?.[tier]) || d.tierRates![tier] })) })),
+    },
+    markupPct: 0,
+  };
+}
+
 const nightlyFor = (rates: RoomTypeRates, plan: RatePlanCode): number[] | null => {
   const rp = rates.ratePlans.find((p) => p.plan === plan);
   return rp ? rp.dailyRates.map((d) => d.rate) : null;

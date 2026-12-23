@@ -109,7 +109,7 @@ export async function renderCustomerQuotePdf(bookingId: string, scope: VoucherSc
       doc,
       [
         ['Quotation date', dateStr(new Date())],
-        ['Resort', booking.resortName],
+        ['Property', booking.resortName],
         ['Room type', booking.roomTypeName],
         ['Rate plan', booking.ratePlan],
       ],
@@ -158,7 +158,7 @@ export async function renderCustomerInvoicePdf(bookingId: string, scope: Voucher
       doc,
       [
         ['Invoice date', dateStr(new Date())],
-        ['Resort', booking.resortName],
+        ['Property', booking.resortName],
         ['Room type', booking.roomTypeName],
         ['Rate plan', booking.ratePlan],
       ],

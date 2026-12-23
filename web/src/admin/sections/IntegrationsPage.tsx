@@ -1,11 +1,17 @@
-import { useMemo, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useMemo, useState, type FormEvent } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { isAxiosError } from 'axios';
 import { AppShell } from '../../components/layout/AppShell';
-import { Badge, Button, PageHeader, SearchInput, Stat, Toolbar, type Tone } from '../../components/ui/kit';
+import { Badge, Button, Field, Input, PageHeader, SearchInput, Stat, Toolbar, type Tone } from '../../components/ui/kit';
 import { SkeletonCardGrid, SkeletonRows } from '../../components/ui/Skeleton';
 import { Icons, type IconName } from '../../components/layout/icons';
 import * as securityApi from '../../api/security.api';
 import type { Integration } from '../../api/security.api';
+import * as settingsApi from '../../api/settings.api';
+import { getRoomStatus } from '../../api/pricing.api';
+import { addDays, ymd } from '../roomStatus';
+
+const GOOGLE_SHEET = 'google-sheet';
 
 const CATEGORY_ORDER = ['Payments', 'Messaging', 'Verification', 'Inventory', 'Finance'];
 const CATEGORY_ICON: Record<string, IconName> = {
@@ -26,6 +32,12 @@ function sortCategories(a: string, b: string) {
 }
 
 function integrationStatus(i: Integration): { label: string; tone: Tone; dot: string; description: string } {
+  if (i.key === GOOGLE_SHEET) {
+    if (i.live) return { label: 'Connected', tone: 'green', dot: 'bg-green-500', description: 'The portal reads this sheet' };
+    return i.configured
+      ? { label: 'Link saved', tone: 'blue', dot: 'bg-blue-500', description: 'The Google key is not set up on this server' }
+      : { label: 'No link', tone: 'slate', dot: 'bg-slate-300', description: 'No sheet link added yet' };
+  }
   if (i.live && i.configured) {
     return {
       label: 'Live',
@@ -90,7 +102,7 @@ export function IntegrationsPage() {
   }, [integrations, category, query]);
 
   const liveCount = integrations.filter((i) => i.live && i.configured).length;
-  const sandboxCount = integrations.filter((i) => !i.live && i.configured).length;
+  const sandboxCount = integrations.filter((i) => !i.live && i.configured && i.key !== GOOGLE_SHEET).length;
   const attentionCount = integrations.filter((i) => i.live && !i.configured).length;
   const disabledCount = integrations.filter((i) => !i.configured).length;
 
@@ -155,9 +167,13 @@ export function IntegrationsPage() {
             <SkeletonCardGrid count={6} />
           ) : (
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-              {filtered.map((i) => (
-                <IntegrationCard key={i.key} integration={i} />
-              ))}
+              {filtered.map((i) =>
+                i.key === GOOGLE_SHEET ? (
+                  <GoogleSheetCard key={i.key} integration={i} />
+                ) : (
+                  <IntegrationCard key={i.key} integration={i} />
+                ),
+              )}
               {filtered.length === 0 && (
                 <div className="rounded-xl border border-dashed border-slate-200 px-4 py-10 text-center text-sm text-slate-400 md:col-span-2 xl:col-span-3">
                   No integrations match this view.
@@ -233,6 +249,122 @@ function IntegrationCard({ integration }: { integration: Integration }) {
   );
 }
 
+/** Where the admin saves the link to the resort's rooms and reservations sheet. */
+function GoogleSheetCard({ integration }: { integration: Integration }) {
+  const status = integrationStatus(integration);
+  const qc = useQueryClient();
+  const settingsQ = useQuery({ queryKey: ['settings'], queryFn: settingsApi.getSettings });
+  const savedUrl = settingsQ.data?.googleSheet?.url ?? '';
+  // What is being typed; null shows the saved link.
+  const [draft, setDraft] = useState<string | null>(null);
+  const value = draft ?? savedUrl;
+
+  const save = useMutation({
+    mutationFn: (url: string) => settingsApi.updateSettings('googleSheet', { url }),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['settings'] }),
+        qc.invalidateQueries({ queryKey: ['security', 'integrations'] }),
+        // Rooms read from the previous link must not stay on screen.
+        qc.resetQueries({ queryKey: ['room-status'] }),
+      ]);
+      setDraft(null);
+    },
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    save.mutate(value.trim());
+  };
+  const error = settingsQ.isError
+    ? 'The saved link could not be loaded. Refresh the page and try again.'
+    : save.isError
+      ? isAxiosError(save.error) && save.error.response?.status === 400
+        ? 'This is not a Google Sheet link. Copy it from the address bar of the open sheet.'
+        : 'The link could not be saved. Please try again.'
+      : null;
+
+  return (
+    <div className="flex flex-col rounded-xl border border-slate-200 bg-white p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex min-w-0 items-start gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-slate-100 text-slate-600">
+            <Icons.reports className="h-5 w-5" />
+          </span>
+          <div className="min-w-0">
+            <div className="truncate font-semibold text-slate-900">{integration.name}</div>
+            <div className="mt-0.5 text-xs text-slate-400">Rooms and reservations</div>
+          </div>
+        </div>
+        <Badge tone={status.tone}>{status.label}</Badge>
+      </div>
+
+      <form onSubmit={submit} className="mt-4">
+        <Field label="Sheet link">
+          <Input
+            type="url"
+            value={value}
+            onChange={(e) => {
+              setDraft(e.target.value);
+              save.reset();
+            }}
+            placeholder="https://docs.google.com/spreadsheets/d/..."
+            maxLength={500}
+            disabled={!settingsQ.data || save.isPending}
+            aria-invalid={save.isError}
+          />
+        </Field>
+        {error && <p role="alert" className="mt-2 text-xs text-red-600">{error}</p>}
+        <div className="mt-3 flex flex-wrap gap-2">
+          <Button type="submit" variant="primary" disabled={!settingsQ.data || save.isPending || value.trim() === savedUrl}>
+            {save.isPending ? 'Saving...' : 'Save link'}
+          </Button>
+          {savedUrl && (
+            <a
+              href={savedUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-11 items-center rounded-full px-5 text-sm text-[var(--ink)] ring-1 ring-inset ring-[var(--line)] transition-colors hover:bg-[var(--inner)]"
+            >
+              Open sheet
+            </a>
+          )}
+        </div>
+      </form>
+
+      {integration.live && <SheetSync />}
+
+      <div className="mt-4 flex items-center gap-2 border-t border-slate-100 pt-3 text-xs text-slate-500">
+        <span className={`h-2 w-2 rounded-full ${status.dot}`} />
+        <span>{status.description}</span>
+      </div>
+    </div>
+  );
+}
+
+/** When the sheet was last read; read again every minute while open. */
+function SheetSync() {
+  const checkIn = ymd(new Date());
+  const checkOut = addDays(checkIn, 1);
+  const { data, isError, error } = useQuery({
+    queryKey: ['room-status', checkIn, checkOut],
+    queryFn: () => getRoomStatus({ checkIn, checkOut }),
+    refetchInterval: 60_000,
+    retry: false,
+  });
+  const lastSync = data && new Date(data.readAt).toLocaleString([], { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+
+  return (
+    <div className="mt-4 text-xs text-slate-600">
+      <p>Last sync: <span className="font-semibold text-slate-900">{lastSync ?? (isError ? 'failed' : 'reading the sheet...')}</span></p>
+      {isError && (
+        <p role="alert" className="mt-1 text-red-600">
+          {(isAxiosError(error) && (error.response?.data as { message?: string } | undefined)?.message) || 'The sheet could not be read. Please try again.'}
+        </p>
+      )}
+    </div>
+  );
+}
+
 function IntegrationRow({ integration }: { integration: Integration }) {
   const status = integrationStatus(integration);
 
@@ -247,7 +379,7 @@ function IntegrationRow({ integration }: { integration: Integration }) {
       <td className="px-4 py-3">
         <span className={`inline-flex items-center gap-1.5 text-xs font-medium ${integration.configured ? 'text-green-700' : 'text-red-600'}`}>
           <span className={`h-2 w-2 rounded-full ${integration.configured ? 'bg-green-500' : 'bg-red-500'}`} />
-          {integration.configured ? 'Configured' : 'Missing'}
+          {integration.key === GOOGLE_SHEET ? status.label : integration.configured ? 'Configured' : 'Missing'}
         </span>
       </td>
     </tr>

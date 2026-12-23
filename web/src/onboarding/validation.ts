@@ -2,8 +2,10 @@ import { INDIA, countryByName } from '../shared/countries';
 import { joinPhone, phoneProblem, splitPhone } from '../shared/phone';
 import type { DraftFields } from '../types/onboarding';
 
-/** Text fields of the registration form (everything except the independent-agent tick box). */
-export type TextField = Exclude<keyof DraftFields, 'isIndependent'>;
+/** Text fields of the registration form: the ones typed into a box. */
+export type TextField = {
+  [K in keyof DraftFields]-?: NonNullable<DraftFields[K]> extends string ? K : never;
+}[keyof DraftFields];
 
 export const INDIAN_STATES = [
   'Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh',
@@ -100,7 +102,8 @@ export function normaliseField(name: TextField, fields: DraftFields): string {
     case 'bankAccount':
       return text.replace(/[\s-]/g, '');
     case 'businessContactPhone':
-    case 'repMobile': {
+    case 'repMobile':
+    case 'whatsappNumber': {
       const { country, number } = splitPhone(text);
       return joinPhone(country, number);
     }
@@ -115,10 +118,10 @@ export function normaliseField(name: TextField, fields: DraftFields): string {
 
 export function normaliseFields(fields: DraftFields): DraftFields {
   return Object.fromEntries(
-    Object.entries(fields).map(([name, value]) => [
-      name,
-      typeof value === 'string' ? normaliseField(name as TextField, fields) : value,
-    ]),
+    Object.entries(fields)
+      // Dropped Aadhaar reference: no longer asked for (Onboarding SOP §3).
+      .filter(([name]) => name !== 'repAadhaarRef')
+      .map(([name, value]) => [name, typeof value === 'string' ? normaliseField(name as TextField, fields) : value]),
   );
 }
 
@@ -141,6 +144,7 @@ export function formatProblem(name: TextField, fields: DraftFields): string | nu
       return IFSC.test(value) ? null : 'IFSC must be 11 characters with 0 in the 5th place, like HDFC0001234';
     case 'businessContactPhone':
     case 'repMobile':
+    case 'whatsappNumber':
       return phoneProblem(value);
     case 'postalCode':
       if (!isIndianAddress(fields)) {

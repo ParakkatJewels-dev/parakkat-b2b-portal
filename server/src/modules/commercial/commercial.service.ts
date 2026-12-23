@@ -9,6 +9,7 @@ import {
   resolveCommercialTerms,
 } from './commercial.mapping';
 import { getTierPreset } from './tiers';
+import { saveAgencyContract } from '../agencies/agencies.service';
 
 interface Actor {
   actorId: string;
@@ -46,6 +47,14 @@ async function ensureAgency(applicationId: string): Promise<Agency> {
 export interface SetCommercialConfigInput {
   tier: string;
   overrides?: CommercialOverrides;
+  /** Onboarding SOP §5: the rest of the agreed terms. */
+  contract?: {
+    creditPeriodDays?: number | null;
+    cancellationTerms?: string | null;
+    relationshipManagerId?: string | null;
+    agreementVersion?: string | null;
+    contractValidUntil?: string | null;
+  };
 }
 
 export interface CommercialConfigResult {
@@ -76,7 +85,9 @@ export async function setCommercialConfig(
   }
   const terms = resolveCommercialTerms(preset, input.overrides);
 
+  const contract = input.contract ?? {};
   const agency = await ensureAgency(applicationId);
+  await saveAgencyContract(agency.id, contract);
 
   const configuration = await prisma.$transaction(async (tx) => {
     await tx.commercialConfiguration.updateMany({
@@ -91,6 +102,8 @@ export async function setCommercialConfig(
         creditLimit: terms.creditLimit,
         paymentTerms: terms.paymentTerms,
         markupPct: terms.markupPct,
+        creditPeriodDays: terms.paymentMode === 'CREDIT' ? (contract.creditPeriodDays ?? null) : null,
+        cancellationTerms: contract.cancellationTerms || null,
         effectiveFrom: new Date(),
         updatedById: actor.actorId,
         isCurrent: true,
@@ -103,7 +116,7 @@ export async function setCommercialConfig(
         event: 'COMMERCIAL_CONFIG_SET',
         actorId: actor.actorId,
         actorRole: actor.actorRole,
-        after: { tier: created.tier, ...terms },
+        after: { tier: created.tier, ...terms, ...contract },
       },
       tx,
     );

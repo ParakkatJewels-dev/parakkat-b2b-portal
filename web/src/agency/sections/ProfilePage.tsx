@@ -2,6 +2,8 @@ import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '../../components/layout/AppShell';
 import { Badge, Button, Input, PageHeader, Tabs } from '../../components/ui/kit';
+import { Loading } from '../../components/ui/PageSkeletons';
+import { SkeletonForm } from '../../components/ui/Skeleton';
 import { formatPaymentTerms } from '../../shared/format';
 import * as agencyApi from '../../api/agency.api';
 import { AlertMessage } from '../../components/ui/AlertMessage';
@@ -84,7 +86,7 @@ export function ProfilePage() {
         onChange={setTab}
       />
 
-      {isLoading && <div className="h-40 animate-pulse rounded-xl border border-slate-200 bg-white" />}
+      {isLoading && <Loading label="Loading your company" className="max-w-3xl"><SkeletonForm sections={2} fields={4} /></Loading>}
 
       {a && tab === 'company' && (
         <div className="grid max-w-3xl gap-3 lg:grid-cols-2">

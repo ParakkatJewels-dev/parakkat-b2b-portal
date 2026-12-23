@@ -12,11 +12,13 @@
   },
   "dependencies": {
     "@b2b-portal/server": "0.1.0",
+    "@mediabunny/aac-encoder": "^1.66.8",
     "@supabase/supabase-js": "^2.110.2",
     "@tanstack/react-query": "^5.59.20",
     "axios": "^1.7.7",
     "dotenv": "^16.6.1",
     "light-my-request": "^6.6.0",
+    "mediabunny": "^1.66.8",
     "next": "^16.4.0",
     "react": "^19.2.4",
     "react-dom": "^19.2.4",

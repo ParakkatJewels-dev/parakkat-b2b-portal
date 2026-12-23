@@ -43,6 +43,10 @@ export class LocalDiskStorage implements StorageProvider {
     }));
   }
 
+  async getUploadUrl(): Promise<string> {
+    throw new Error('Direct uploads need STORAGE_PROVIDER=supabase or s3');
+  }
+
   async delete(key: string): Promise<void> {
     const filePath = resolveSafePath(key);
     await fs.rm(filePath, { force: true });

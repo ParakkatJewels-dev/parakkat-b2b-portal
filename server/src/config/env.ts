@@ -142,11 +142,18 @@ const baseSchema = z.object({
   // --- Booking / hotel inventory (Phase 6) ---
   // mock: in-memory dev catalogue. crs: the hotel's CRS (client lands once the
   // CRS company provides API docs — selecting it before then fails at boot).
-  INVENTORY_PROVIDER: z.enum(['mock', 'crs', 'hotsoft']).default('mock'),
+  // ratechart: the Munnar resort's own rooms and tier prices (no live availability, booking blocked).
+  INVENTORY_PROVIDER: z.enum(['mock', 'crs', 'hotsoft', 'ratechart']).default('mock'),
   // HotSoft property/room listing API (hotsoft provider). The key is a server-side secret.
   HOTSOFT_BASE_URL: z.string().optional(),
   HOTSOFT_API_KEY: z.string().optional(),
   HOTSOFT_TIMEOUT_MS: z.coerce.number().int().positive().default(15000),
+  // Google service account that reads the allocation sheet (view only): the path of its key file,
+  // or the key itself for hosts without files. Server-side secret. The sheet link is a portal setting.
+  GOOGLE_SERVICE_ACCOUNT_FILE: z.string().optional(),
+  GOOGLE_SERVICE_ACCOUNT_JSON: z.string().optional(),
+  // Claude API key for the admins' assistant. Without it the portal's own built-in assistant answers.
+  ANTHROPIC_API_KEY: z.string().optional(),
   // Simulate inventory-source downtime to exercise block-don't-queue behaviour.
   INVENTORY_FORCE_DOWN: boolEnv(false),
   // Tentative-hold TTL for pay-first bookings (default 15 min, §10).
@@ -202,6 +209,16 @@ const baseSchema = z.object({
   WHATSAPP_NOTIFICATIONS_ENABLED: boolEnv(false),
   WHATSAPP_PHONE_NUMBER_ID: z.string().optional(),
   WHATSAPP_ACCESS_TOKEN: z.string().optional(),
+  // Meta retires each version after about two years: developers.facebook.com/docs/graph-api/changelog/versions
+  WHATSAPP_API_VERSION: z.string().regex(/^v\d+\.\d+$/).default('v26.0'),
+  // Delivery reports and "the guest wrote to us" (POST /api/webhooks/whatsapp).
+  WHATSAPP_APP_SECRET: z.string().optional(),
+  WHATSAPP_WEBHOOK_VERIFY_TOKEN: z.string().optional(),
+  // Approved templates for guests who have not written in the last 24 hours: an image or video header,
+  // and a body with {{1}} the room, {{2}} the resort and place, {{3}} the number of guests.
+  WHATSAPP_PHOTO_TEMPLATE: z.string().optional(),
+  WHATSAPP_VIDEO_TEMPLATE: z.string().optional(),
+  WHATSAPP_TEMPLATE_LANGUAGE: z.string().default('en'),
 
   // --- Dunning / overdue (v3 §6.3; all thresholds configurable) ---
   // Auto-suspend an agency once it has a credit invoice this many days overdue.

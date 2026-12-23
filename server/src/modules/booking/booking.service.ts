@@ -18,11 +18,12 @@ import type { NotificationPayload } from '../notifications/templates';
 import { evaluateCreditGate, type CreditGateDecision } from './creditGate';
 import { checkAgentCreditLimits } from '../agents/agentCredit.service';
 import { validateStayDates } from './dates';
-import { priceRoomFromAxis, priceDayUseFromAxis, applyResaleMarkup } from '../pricing/pricing.service';
+import { priceRoomFromAxis, ratesForAgency, type AgencyTerms, priceDayUseFromAxis, applyResaleMarkup } from '../pricing/pricing.service';
 import { assertBookable } from '../inventory/inventory.service';
 import { Prisma, type ActorRole, type BookingState, type RatePlanCode } from '@prisma/client';
 import { containsText, pageSlice } from '../../utils/paging';
 import type { ListBookingsQuery } from './booking.schema';
+import { COUPON_PREFIX, findCoupon } from '../coupons/coupon.service';
 
 export interface AgentActor {
   userId: string;
@@ -44,6 +45,8 @@ export interface CreateBookingInput {
   // B2B resale layer — the agent's own markup on top of agencyPrice for this
   // booking; falls back to the agency's defaultResaleMarkupPct when omitted.
   resaleMarkupPct?: number;
+  // A sales person's coupon code: books at the typed price (no 5% on top), saved in specialRequests for the incentive.
+  couponCode?: string;
   // v3 §8 — guest data (full ID is minimised out; only last-4 is retained).
   guest?: {
     name?: string;
@@ -283,7 +286,7 @@ function datesOverlap(start1: Date, end1: Date, start2: Date, end2: Date): boole
  */
 async function resolveLine(
   input: CreateBookingInput,
-  markupPct: number,
+  terms: AgencyTerms,
   defaultResaleMarkupPct: number,
   axis: ReturnType<typeof getInventoryClient>,
   actor: AgentActor,
@@ -319,19 +322,25 @@ async function resolveLine(
   // v3 §3 — re-check the B2B channel policy at commit (stop-sell / cap / allotment).
   await assertBookable(input.resortId, input.roomTypeId, checkIn, checkOut, actor.agencyId, roomType.availableCount, requestedCount);
   const resort = (await axis.listResorts()).find((r) => r.id === input.resortId);
-  if (!resort) throw ApiError.notFound('Resort not found');
+  if (!resort) throw ApiError.notFound('Property not found');
 
   // v4 §1 — rates, occupancy and restrictions come from CRS (source of truth);
   // the portal applies only the agency markup. Use the raw YYYY-MM-DD inputs (not the
   // parsed Dates) so the ARI date keys aren't shifted by timezone on toISOString().
-  const rates = await axis.getRoomTypeRates({
+  const sourceRates = await axis.getRoomTypeRates({
     resortId: input.resortId,
     roomTypeId: input.roomTypeId,
     checkIn: input.checkIn,
     checkOut: checkOutStr,
     stayType,
   });
-  if (!rates) throw ApiError.conflict('Rates are not available for this room on the selected date(s)');
+  // Checked again here: the code may have been removed since the agent checked it. A good code
+  // books at the typed price, without the 5% agents and agencies pay on top.
+  const coupon = input.couponCode ? await findCoupon(input.couponCode) : null;
+  if (input.couponCode && !coupon) throw ApiError.badRequest('This coupon code is not valid. Check it or remove it.');
+  const priced = sourceRates && ratesForAgency(sourceRates, terms, { coupon: !!coupon });
+  if (!priced) throw ApiError.conflict('Rates are not available for this room on the selected date(s)');
+  const { rates, markupPct } = priced;
   if (rates.restrictions.stopSell) throw ApiError.conflict('This room is not available for the selected date(s)');
   // v4 §1 — CTA/CTD: no arrivals on a closed-to-arrival date; no departures on a
   // closed-to-departure date (CTD applies to overnight only — day-use has no departure).
@@ -380,7 +389,7 @@ async function resolveLine(
     leadGuestName: input.guest?.name || null,
     leadGuestPhone: input.guest?.phone || null,
     leadGuestEmail: input.guest?.email || null,
-    specialRequests: input.guest?.specialRequests || null,
+    specialRequests: [coupon && `${COUPON_PREFIX}${coupon.code}`, input.guest?.specialRequests].filter(Boolean).join(' · ') || null,
     guestIdType: input.guest?.idNumber ? input.guest.idType || null : null,
     guestIdLast4: input.guest?.idNumber ? input.guest.idNumber.replace(/\s/g, '').slice(-4) : null,
     roomingList: input.guest?.roomingList?.length ? (input.guest.roomingList as unknown as Prisma.InputJsonValue) : undefined,
@@ -447,7 +456,7 @@ export async function createBooking(input: CreateBookingInput, actor: AgentActor
   // Block, don't queue: health-check before we let a booking proceed (§10).
   if (!(await axis.healthCheck())) throw ApiError.serviceUnavailable('CRS is unavailable — booking is temporarily disabled');
 
-  const { base, agencyPrice } = await resolveLine(input, Number(config.markupPct), Number(agency.defaultResaleMarkupPct), axis, actor);
+  const { base, agencyPrice } = await resolveLine(input, { tier: config.tier, markupPct: Number(config.markupPct) }, Number(agency.defaultResaleMarkupPct), axis, actor);
   const outstanding = await getOutstanding(actor.agencyId);
   const gate = await withAgentCreditLimits(
     evaluateCreditGate({
@@ -490,10 +499,10 @@ export async function createGroupBooking(lines: CreateBookingInput[], actor: Age
   const axis = getInventoryClient();
   if (!(await axis.healthCheck())) throw ApiError.serviceUnavailable('CRS is unavailable — booking is temporarily disabled');
 
-  const markupPct = Number(config.markupPct);
+  const terms = { tier: config.tier, markupPct: Number(config.markupPct) };
   const defaultResalePct = Number(agency.defaultResaleMarkupPct);
   const resolved: { base: LineBase; agencyPrice: number }[] = [];
-  for (const line of lines) resolved.push(await resolveLine(line, markupPct, defaultResalePct, axis, actor, resolved));
+  for (const line of lines) resolved.push(await resolveLine(line, terms, defaultResalePct, axis, actor, resolved));
   const aggregate = round2(resolved.reduce((s, r) => s + r.agencyPrice, 0));
 
   const outstanding = await getOutstanding(actor.agencyId);

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { AppShell } from '../components/layout/AppShell';
+import { PageHeader } from '../components/ui/kit';
 import { Pagination } from '../components/ui/Pagination';
 import { SkeletonRows } from '../components/ui/Skeleton';
 import { useDebounced, usePage } from '../hooks/usePage';
@@ -26,6 +27,7 @@ export function AuditLogPage() {
 
   return (
     <AppShell title="Activity Logs">
+      <PageHeader title="Audit Logs" subtitle="Who did what in the portal, and when." />
       <div className="space-y-4">
         <div className="flex flex-wrap gap-2 rounded-xl border border-slate-200 bg-white p-4">
           <input

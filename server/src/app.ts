@@ -5,7 +5,7 @@ import helmet from 'helmet';
 import { env } from './config';
 import { correlationIdMiddleware } from './middleware/correlationId';
 import { requestLogger } from './middleware/requestLogger';
-import { generalLimiter } from './middleware/rateLimit';
+import { generalLimiter, photosLimiter } from './middleware/rateLimit';
 import { errorHandler } from './middleware/errorHandler';
 import { notFound } from './middleware/notFound';
 import { trimStrings } from './middleware/trimStrings';
@@ -19,6 +19,7 @@ import { notificationsRouter } from './modules/notifications/notification.routes
 import { securityRouter } from './modules/security/security.routes';
 import { settingsRouter } from './modules/settings/settings.routes';
 import { inventoryRouter } from './modules/inventory/inventory.routes';
+import { assistantRouter } from './modules/assistant/assistant.routes';
 import { auditRouter } from './modules/audit/audit.routes';
 import { healthRouter } from './modules/health/health.routes';
 import { onboardingRouter } from './modules/onboarding/onboarding.routes';
@@ -27,8 +28,11 @@ import { applicationActionsRouter } from './modules/applications/actions.routes'
 import { verificationRouter } from './modules/verification/verification.routes';
 import { commercialRouter } from './modules/commercial/commercial.routes';
 import { webhooksRouter } from './modules/webhooks/webhooks.routes';
+import { whatsappRouter } from './modules/whatsapp/whatsapp.routes';
 import { catalogRouter } from './modules/catalog/catalog.routes';
+import { photosRouter } from './modules/catalog/photos.routes';
 import { bookingRouter } from './modules/booking/booking.routes';
+import { couponRouter } from './modules/coupons/coupon.routes';
 import { financeRouter } from './modules/finance/finance.routes';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes';
 import { reportsRouter } from './modules/reports/reports.routes';
@@ -113,6 +117,8 @@ export function createApp(options: CreateAppOptions = {}): Express {
     });
   }
 
+  // Before the general limit: one page shows dozens of photos.
+  app.use('/api/catalog/photos', photosLimiter, photosRouter);
   app.use(generalLimiter);
 
   mountSwagger(app);
@@ -138,10 +144,13 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/inventory', inventoryRouter);
   app.use('/api/catalog', catalogRouter);
   app.use('/api/bookings', bookingRouter);
+  app.use('/api/coupons', couponRouter);
   app.use('/api/finance', financeRouter);
   app.use('/api/dashboard', dashboardRouter);
   app.use('/api/reports', reportsRouter);
   app.use('/api/audit-logs', auditRouter);
+  app.use('/api/assistant', assistantRouter);
+  app.use('/api/whatsapp', whatsappRouter);
 
   // The screens are served by the Next.js app in web/, which also hosts this API in-process
   // (web/src/server/apiBridge.ts); this app only ever answers /api/*.

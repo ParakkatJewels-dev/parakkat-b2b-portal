@@ -31,6 +31,9 @@ export interface SecuritySettings {
   enforceAgency: boolean;
   enforceAgent: boolean;
 }
+export interface GoogleSheetSettings {
+  url: string;
+}
 
 export interface AllSettings {
   company: CompanySettings;
@@ -38,6 +41,7 @@ export interface AllSettings {
   booking: BookingSettings;
   portal: PortalSettings;
   security: SecuritySettings;
+  googleSheet: GoogleSheetSettings;
 }
 
 export async function getSettings(): Promise<AllSettings> {

@@ -100,6 +100,7 @@ export async function updateCommercialConfig(req: Request, res: Response): Promi
       actorRole: req.user!.role,
     },
     { markupPct: req.body.markupPct },
+    req.body.contract,
   );
   res.status(200).json(configuration);
 }

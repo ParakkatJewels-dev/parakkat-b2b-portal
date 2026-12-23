@@ -1,4 +1,4 @@
-import type { ActorRole, Prisma, VerificationCheckType, VerificationStatus } from '@prisma/client';
+import type { ActorRole, AgencyApplication, Prisma, VerificationCheckType, VerificationStatus } from '@prisma/client';
 import { broadcast } from '../../lib/realtime';
 import { env } from '../../config/env';
 import { prisma } from '../../lib/prisma';
@@ -22,6 +22,30 @@ const DIGIO_STATUS_MAP: Record<DigioResultStatus, VerificationStatus> = {
  * Resilient per check — a Digio hiccup on one check leaves that row PENDING for
  * later re-initiation rather than failing the whole batch.
  */
+/**
+ * The checks an application can be put through: one for each proof the applicant gave. GSTIN, PAN and bank
+ * details are optional (Onboarding SOP §3), so an agency that gave none is verified by hand in Review instead.
+ */
+export async function checksFor(application: AgencyApplication): Promise<VerificationCheckType[]> {
+  const documents = await prisma.document.count({ where: { applicationId: application.id } });
+  return MANDATORY_CHECKS.filter((checkType) => {
+    switch (checkType) {
+      case 'GST':
+        return !!application.gstin && !application.isIndependent;
+      case 'PAN':
+        return !!application.pan;
+      case 'AADHAAR_EKYC':
+        return !!application.repAadhaarRef;
+      case 'BANK':
+        return !!application.bankAccount && !!application.ifsc;
+      case 'DOCUMENT':
+        return documents > 0;
+      default:
+        return true;
+    }
+  });
+}
+
 export async function initiateChecksForApplication(applicationId: string): Promise<void> {
   const application = await prisma.agencyApplication.findUnique({ where: { id: applicationId } });
   if (!application) {
@@ -29,11 +53,9 @@ export async function initiateChecksForApplication(applicationId: string): Promi
   }
 
   const digio = getDigio();
+  const checks = await checksFor(application);
 
-  for (const checkType of MANDATORY_CHECKS) {
-    if (checkType === 'GST' && application.isIndependent) {
-      continue;
-    }
+  for (const checkType of checks) {
     const existing = await prisma.verification.findFirst({
       where: { applicationId, checkType },
     });
@@ -79,6 +101,8 @@ export async function initiateChecksForApplication(applicationId: string): Promi
       });
     }
   }
+  // Nothing to check automatically: go straight on to the reviewer.
+  if (checks.length === 0) await evaluateAutoProgression(applicationId);
 }
 
 /**
@@ -206,11 +230,12 @@ export async function evaluateAutoProgression(applicationId: string): Promise<vo
   const application = await prisma.agencyApplication.findUnique({ where: { id: applicationId } });
   if (!application || application.lifecycleState !== 'VERIFICATION') return;
 
+  const checks = await checksFor(application);
   const verifications = await prisma.verification.findMany({
-    where: { applicationId, checkType: { in: MANDATORY_CHECKS } },
+    where: { applicationId, checkType: { in: checks } },
   });
   const statuses = verifications.map((v) => v.status);
-  const expectedCount = application.isIndependent ? MANDATORY_CHECKS.length - 1 : MANDATORY_CHECKS.length;
+  const expectedCount = checks.length;
   const decision = decideProgression(statuses, expectedCount);
 
   if (decision.action === 'wait') return;
@@ -219,7 +244,14 @@ export async function evaluateAutoProgression(applicationId: string): Promise<vo
     applicationId,
     'REVIEW',
     { actorId: null, actorRole: 'SYSTEM' },
-    { reason: decision.action === 'progress_flagged' ? 'One or more checks require manual review' : 'All checks passed' },
+    {
+      reason:
+        decision.action === 'progress_flagged'
+          ? 'One or more checks require manual review'
+          : checks.length === 0
+            ? 'No proofs to check automatically: verify by hand'
+            : 'All checks passed',
+    },
   );
 
   if (decision.action === 'progress_flagged') {

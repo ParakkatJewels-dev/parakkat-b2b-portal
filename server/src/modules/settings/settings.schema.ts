@@ -47,14 +47,27 @@ export const securitySchema = z
   })
   .partial();
 
+/** A link to one Google spreadsheet. Anything else is refused: the portal will later fetch from it. */
+const GOOGLE_SHEET_URL = /^https:\/\/docs\.google\.com\/spreadsheets\/(?:u\/\d+\/)?d\/[\w-]{20,}(?:[/?#]\S*)?$/;
+
+export const googleSheetSchema = z.object({
+  /** Empty removes the link. */
+  url: z
+    .string()
+    .trim()
+    .max(500)
+    .refine((v) => v === '' || GOOGLE_SHEET_URL.test(v), 'use a link that starts with https://docs.google.com/spreadsheets/d/'),
+});
+
 export const GROUP_SCHEMAS = {
   company: companySchema,
   financial: financialSchema,
   booking: bookingSchema,
   portal: portalSchema,
   security: securitySchema,
+  googleSheet: googleSheetSchema,
 } as const;
 
 export const groupParamSchema = z.object({
-  group: z.enum(['company', 'financial', 'booking', 'portal', 'security']),
+  group: z.enum(['company', 'financial', 'booking', 'portal', 'security', 'googleSheet']),
 });

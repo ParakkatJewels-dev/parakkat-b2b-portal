@@ -21,7 +21,7 @@ import { AlertMessage } from '../components/ui/AlertMessage';
 /** What the portal offers partners, cycled through on the panel. */
 const HIGHLIGHTS = [
   {
-    quote: 'Book resort inventory at wholesale rates, with live availability across every property.',
+    quote: 'Book rooms at wholesale rates, with live availability across every property.',
     title: 'Wholesale rates',
     detail: 'Live availability for partners',
   },
@@ -74,9 +74,13 @@ export function LoginPage() {
       setSession(result.accessToken, result.user);
       navigate('/');
     } catch (err) {
+      const response = (err as { response?: { status?: number; data?: { message?: string } } }).response;
+      // Only a 401 means the credentials were wrong; anything else without a message is an outage.
       setError(
-        (err as { response?: { data?: { message?: string } } }).response?.data?.message ??
-          'Invalid email or password',
+        response?.data?.message ??
+          (response?.status === 401
+            ? 'Invalid email or password'
+            : 'The portal server is not responding. Please try again in a few minutes.'),
       );
     } finally {
       setSubmitting(false);
@@ -89,7 +93,7 @@ export function LoginPage() {
       panel={
         <>
           <div className="flex flex-wrap gap-2">
-            {['Enterprise resort bookings', 'Verified partners'].map((chip) => (
+            {['Enterprise property bookings', 'Verified partners'].map((chip) => (
               <span key={chip} className={panelChipClass}>
                 {chip}
               </span>
@@ -120,9 +124,9 @@ export function LoginPage() {
       <div className="w-full max-w-sm lg:mx-auto">
         <Brand />
 
-        <h1 className="text-3xl font-bold text-[#0f172a] dark:text-white">Sign in to your account</h1>
+        <h1 className="text-[#0f172a] dark:text-white">Sign in to your account</h1>
         <p className={`mt-2 text-base leading-relaxed ${mutedTextClass}`}>
-          Access wholesale resort rates, manage your bookings and keep your agency’s terms in one place.
+          Access wholesale property rates, manage your bookings and keep your agency’s terms in one place.
         </p>
 
         <form onSubmit={handleSubmit} className="mt-7 space-y-4">

@@ -3,6 +3,7 @@ import { ApiError } from '../utils/apiError';
 import { prisma } from '../lib/prisma';
 import { getIdentity } from '../lib/identity';
 import { isMfaRequiredForRole } from '../modules/auth/auth.service';
+import { getStaffRole, staffBlock } from '../modules/users/staffRole';
 
 /**
  * Resolves the caller from a Supabase Auth access token.
@@ -40,9 +41,15 @@ async function resolveCaller(req: Request, allowPendingMfa: boolean): Promise<vo
     throw ApiError.unauthorized('Multi-factor authentication is required');
   }
 
+  // Sales staff are ADMIN logins with a narrower job: see modules/users/staffRole.
+  const staffRole = user.role === 'ADMIN' ? await getStaffRole(user.id) : null;
+  const blocked = staffRole && staffBlock(staffRole, req.method, req.originalUrl);
+  if (blocked) throw ApiError.forbidden(blocked);
+
   req.user = {
     id: user.id,
     role: user.role,
+    staffRole,
     agencyId: user.agencyId,
     mfaVerified,
     sessionId: claims.sessionId,

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { AppShell } from '../components/layout/AppShell';
+import { PageHeader } from '../components/ui/kit';
 import { StatCard, inr } from '../components/dashboard/StatCard';
 import { Icons } from '../components/layout/icons';
 import { SkeletonStats, SkeletonChart, SkeletonTable } from '../components/ui/Skeleton';
@@ -15,8 +16,8 @@ function toCsv(report: ReportSummary): string {
     lines.push(`"${r.agencyName}",${r.bookings},${r.revenue},${r.outstanding}`);
   }
   lines.push('');
-  lines.push('Bookings by resort');
-  lines.push('Resort,Bookings,Revenue');
+  lines.push('Bookings by property');
+  lines.push('Property,Bookings,Revenue');
   for (const r of report.bookingsByResort) {
     lines.push(`"${r.resortName}",${r.bookings},${r.revenue}`);
   }
@@ -43,6 +44,7 @@ export function ReportsPage() {
 
   return (
     <AppShell title="Reports">
+      <PageHeader title="Reports & Analytics" subtitle="Bookings, revenue and outstanding amounts for the dates you choose." />
       <div className="space-y-6">
         <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
           <label className="text-sm">
@@ -63,7 +65,7 @@ export function ReportsPage() {
         </div>
 
         {isLoading && (
-          <div className="space-y-4">
+          <div role="status" aria-label="Loading report" className="space-y-4">
             <SkeletonStats count={3} />
             <SkeletonChart />
             <SkeletonTable rows={6} />
@@ -85,8 +87,8 @@ export function ReportsPage() {
                 rows={data.revenueByAgency.map((r) => [r.agencyName, String(r.bookings), inr(r.revenue), inr(r.outstanding)])}
               />
               <ReportTable
-                title="Bookings by resort"
-                head={['Resort', 'Bookings', 'Revenue']}
+                title="Bookings by property"
+                head={['Property', 'Bookings', 'Revenue']}
                 rows={data.bookingsByResort.map((r) => [r.resortName, String(r.bookings), inr(r.revenue)])}
               />
             </div>

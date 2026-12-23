@@ -1,4 +1,4 @@
-import type { AgencyApplication } from '@prisma/client';
+import type { AgencyApplication, Prisma } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
 import { ApiError } from '../../utils/apiError';
 import { generateRandomToken, sha256Hex, timingSafeEqual } from '../../utils/crypto';
@@ -25,11 +25,26 @@ export interface CreatedDraft {
   resumeToken: string;
 }
 
+/**
+ * A draft's fields as the database keeps them: the privacy tick becomes the time it was given (kept from the
+ * first tick), and the booking estimate is stored as JSON.
+ */
+function toColumns(input: DraftInput, current?: AgencyApplication) {
+  const { privacyAccepted, potential, ...rest } = input;
+  return {
+    ...rest,
+    ...(privacyAccepted !== undefined && {
+      privacyAcceptedAt: privacyAccepted ? (current?.privacyAcceptedAt ?? new Date()) : null,
+    }),
+    ...(potential !== undefined && { potential: potential as Prisma.InputJsonValue }),
+  };
+}
+
 export async function createDraft(input: DraftInput): Promise<CreatedDraft> {
   const resumeToken = generateRandomToken();
   const application = await prisma.agencyApplication.create({
     data: {
-      ...input,
+      ...toColumns(input),
       resumeTokenHash: sha256Hex(resumeToken),
       lifecycleState: 'DRAFT',
     },
@@ -73,22 +88,29 @@ export async function updateDraft(
     // Blank fields are left out of a patch, so values that no longer apply have to be cleared here: the GSTIN
     // of someone switching to independent agent, and the postal code of an address moved to another country.
     data: {
-      ...patch,
+      ...toColumns(patch, application),
       ...(patch.isIndependent && { gstin: null }),
       ...(patch.country && patch.country !== application.country && !patch.postalCode && { postalCode: null }),
     },
   });
 }
 
+/**
+ * Refuses a second live application or agency with the same GSTIN or PAN: those name one business for certain.
+ * Matching phones, emails and names only flag a possible duplicate for the reviewer (see possibleDuplicates),
+ * because the SOP asks for those to be looked into, not merged or refused automatically.
+ */
 async function assertNoDuplicate(
   applicationId: string,
   gstin: string | undefined | null,
-  pan: string,
+  pan: string | undefined | null,
 ): Promise<void> {
-  const applicationConditions: any[] = [{ pan }];
+  const applicationConditions: Prisma.AgencyApplicationWhereInput[] = [];
+  if (pan) applicationConditions.push({ pan });
   if (gstin) {
     applicationConditions.push({ gstin });
   }
+  if (applicationConditions.length === 0) return;
 
   const dupApplication = await prisma.agencyApplication.findFirst({
     where: {
@@ -102,7 +124,7 @@ async function assertNoDuplicate(
     throw ApiError.conflict(`An application for this ${conflictedField} is already in progress`);
   }
 
-  const agencyConditions: any[] = [{ pan }];
+  const agencyConditions: Prisma.AgencyWhereInput[] = pan ? [{ pan }] : [];
   if (gstin) {
     agencyConditions.push({ gstin });
   }
@@ -128,26 +150,29 @@ export async function submitApplication(
   // Validate the persisted draft is complete and well-formed before it enters
   // the verification pipeline.
   const parsed = submitApplicationSchema.safeParse({
-    legalName: application.legalName,
+    legalName: application.legalName ?? undefined,
+    tradeName: application.tradeName ?? undefined,
+    businessType: application.businessType ?? undefined,
+    privacyAccepted: !!application.privacyAcceptedAt,
     gstin: application.gstin ?? undefined,
-    pan: application.pan,
+    pan: application.pan ?? undefined,
     isIndependent: application.isIndependent,
-    addressLine1: application.addressLine1,
+    addressLine1: application.addressLine1 ?? undefined,
     addressLine2: application.addressLine2 ?? undefined,
-    city: application.city,
-    state: application.state,
+    city: application.city ?? undefined,
+    state: application.state ?? undefined,
     postalCode: application.postalCode ?? undefined,
-    country: application.country,
-    businessContactEmail: application.businessContactEmail,
-    businessContactPhone: application.businessContactPhone,
-    repName: application.repName,
-    repDesignation: application.repDesignation,
-    repEmail: application.repEmail,
-    repMobile: application.repMobile,
-    repAadhaarRef: application.repAadhaarRef,
-    bankAccount: application.bankAccount,
-    ifsc: application.ifsc,
-    accountHolder: application.accountHolder,
+    country: application.country ?? undefined,
+    businessContactEmail: application.businessContactEmail ?? undefined,
+    businessContactPhone: application.businessContactPhone ?? undefined,
+    repName: application.repName ?? undefined,
+    repDesignation: application.repDesignation ?? undefined,
+    repEmail: application.repEmail ?? undefined,
+    repMobile: application.repMobile ?? undefined,
+    repAadhaarRef: application.repAadhaarRef ?? undefined,
+    bankAccount: application.bankAccount ?? undefined,
+    ifsc: application.ifsc ?? undefined,
+    accountHolder: application.accountHolder ?? undefined,
   });
 
   if (!parsed.success) {
@@ -193,4 +218,47 @@ export async function submitApplication(
   }
 
   return submitted;
+}
+
+/** Other applications or agencies that share this one's phone, email, name or GSTIN: for the reviewer to look into. */
+export async function possibleDuplicates(application: AgencyApplication) {
+  const phones = [application.repMobile, application.businessContactPhone, application.whatsappNumber].filter(
+    (p): p is string => !!p,
+  );
+  const emails = [application.businessContactEmail, application.repEmail].filter((e): e is string => !!e);
+  const names = [application.legalName, application.tradeName].filter((n): n is string => !!n);
+  const or: Prisma.AgencyApplicationWhereInput[] = [
+    ...(phones.length ? [{ repMobile: { in: phones } }, { businessContactPhone: { in: phones } }] : []),
+    ...(emails.length
+      ? [
+          { businessContactEmail: { in: emails, mode: 'insensitive' as const } },
+          { repEmail: { in: emails, mode: 'insensitive' as const } },
+        ]
+      : []),
+    ...names.map((n) => ({ legalName: { equals: n, mode: 'insensitive' as const } })),
+    ...(application.gstin ? [{ gstin: application.gstin }] : []),
+  ];
+  if (or.length === 0) return [];
+  const matches = await prisma.agencyApplication.findMany({
+    where: { id: { not: application.id }, lifecycleState: { not: 'DRAFT' }, OR: or },
+    select: {
+      id: true, legalName: true, lifecycleState: true, gstin: true, repMobile: true, businessContactPhone: true,
+      businessContactEmail: true, repEmail: true, submittedAt: true,
+    },
+    take: 10,
+    orderBy: { createdAt: 'desc' },
+  });
+  const lower = (v: string | null) => (v ?? '').toLowerCase();
+  return matches.map((m) => ({
+    id: m.id,
+    legalName: m.legalName,
+    lifecycleState: m.lifecycleState,
+    submittedAt: m.submittedAt,
+    matchedOn: [
+      ...(phones.some((p) => p === m.repMobile || p === m.businessContactPhone) ? ['phone'] : []),
+      ...(emails.some((e) => lower(e) === lower(m.businessContactEmail) || lower(e) === lower(m.repEmail)) ? ['email'] : []),
+      ...(names.some((n) => lower(n) === lower(m.legalName)) ? ['name'] : []),
+      ...(application.gstin && application.gstin === m.gstin ? ['GSTIN'] : []),
+    ],
+  }));
 }

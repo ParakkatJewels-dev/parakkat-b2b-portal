@@ -48,7 +48,7 @@ export function AdminBookingsPage() {
     { header: 'Booking ID', className: 'font-mono text-xs font-medium text-slate-700', render: (b) => b.id.slice(0, 8) },
     { header: 'Agency', className: 'font-medium text-slate-800', render: (b) => b.agencyName },
     {
-      header: 'Resort / Room',
+      header: 'Property / Room',
       render: (b) => (
         <div>
           <div className="text-slate-700">{b.resortName}</div>
@@ -71,7 +71,7 @@ export function AdminBookingsPage() {
           <div className="mb-2 flex items-center justify-between">
             <div>
               <h2 className="text-sm font-semibold text-amber-800">Rebook queue · {rebookItems.length}</h2>
-              <p className="text-xs text-amber-700">Bookings the resort system rejected after the portal accepted/collected payment. Funds are held until each commits or is cancelled.</p>
+              <p className="text-xs text-amber-700">Bookings the property system rejected after the portal accepted/collected payment. Funds are held until each commits or is cancelled.</p>
             </div>
             <Button variant="secondary" disabled={rebookBusy} onClick={() => runQueue.mutate()}>
               {runQueue.isPending ? 'Running…' : 'Run queue'}
@@ -83,7 +83,7 @@ export function AdminBookingsPage() {
                 <tr className="text-left text-xs uppercase text-amber-700/70">
                   <th className="py-1 pr-3">Booking</th>
                   <th className="py-1 pr-3">Agency</th>
-                  <th className="py-1 pr-3">Resort / Room</th>
+                  <th className="py-1 pr-3">Property / Room</th>
                   <th className="py-1 pr-3">Mode</th>
                   <th className="py-1 pr-3 text-right">Amount</th>
                   <th className="py-1 pr-3 text-center">Tries</th>
@@ -123,7 +123,7 @@ export function AdminBookingsPage() {
       </div>
 
       <Toolbar>
-        <SearchInput value={q} onChange={setQ} placeholder="Search by ID, agency, resort…" />
+        <SearchInput value={q} onChange={setQ} placeholder="Search by ID, agency, property…" />
         <Select
           value={cat}
           onChange={setCat}
@@ -158,7 +158,7 @@ export function AdminBookingsPage() {
             isActive(selected) ? (
               <>
                 <Button variant="secondary" disabled={acting} onClick={() => { setError(null); noShow.mutate(selected.id); }}>Record No-show</Button>
-                <Button variant="danger" disabled={acting} onClick={async () => { const reason = await askReason('Cancel this booking?', 'The resort is cancelling, so the agency gets a full refund.', 'Cancel booking'); if (reason) { setError(null); resortCancel.mutate({ id: selected.id, reason }); } }}>Resort Cancel</Button>
+                <Button variant="danger" disabled={acting} onClick={async () => { const reason = await askReason('Cancel this booking?', 'The property is cancelling, so the agency gets a full refund.', 'Cancel booking'); if (reason) { setError(null); resortCancel.mutate({ id: selected.id, reason }); } }}>Resort Cancel</Button>
               </>
             ) : undefined
           }
@@ -167,7 +167,7 @@ export function AdminBookingsPage() {
           <div className="grid grid-cols-2 gap-4 text-sm">
             <Detail label="Agency" value={selected.agencyName} />
             <Detail label="Amount" value={money(selected.agencyPrice)} />
-            <Detail label="Resort" value={selected.resortName} />
+            <Detail label="Property" value={selected.resortName} />
             <Detail label="Room type" value={selected.roomTypeName} />
             <Detail label="Check-in" value={formatDate(selected.checkIn)} />
             <Detail label="Check-out" value={formatDate(selected.checkOut)} />

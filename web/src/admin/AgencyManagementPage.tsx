@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from '../lib/router';
 import { AppShell } from '../components/layout/AppShell';
+import { PageHeader } from '../components/ui/kit';
 import { Icons } from '../components/layout/icons';
 import { Pagination } from '../components/ui/Pagination';
 import { SkeletonLines, SkeletonRows } from '../components/ui/Skeleton';
@@ -31,6 +32,7 @@ export function AgencyManagementPage() {
 
   return (
     <AppShell title="Agency Management">
+      <PageHeader title="Agency Management" subtitle="Agencies, their credit terms and new registrations." />
       {showCreate && (
         <div className="mb-6 rounded-2xl border border-slate-200/50 bg-white/80 dark:border-slate-800/40 dark:bg-slate-900/30 p-5 shadow-xs">
           <div className="mb-4 flex items-center justify-between border-b border-slate-100 dark:border-slate-800/50 pb-2.5">
@@ -66,7 +68,7 @@ export function AgencyManagementPage() {
         </div>
         {/* Hidden while the create form is already open above. */}
         {!showCreate && (
-          <button onClick={() => setShowCreate(true)} className="flex items-center gap-1.5 rounded-xl bg-blue-600 hover:bg-blue-700 px-4 py-2 text-sm font-bold text-white shadow-xs active:scale-95 transition-all">
+          <button onClick={() => setShowCreate(true)} className="flex h-11 items-center gap-1.5 rounded-full bg-[var(--primary)] px-5 text-sm font-bold text-[var(--on-primary)] transition-all hover:bg-[var(--primary-hover)] active:scale-95">
             <Icons.agencies className="h-4 w-4" /> Create Agency
           </button>
         )}
@@ -438,8 +440,7 @@ function PendingTab({ onError }: { onError: (m: string | null) => void }) {
               <td className="px-4 py-3 text-slate-500 dark:text-slate-400">{app.submittedAt ? new Date(app.submittedAt).toLocaleDateString() : '—'}</td>
               <td className="px-4 py-3">
                 <div className="flex justify-end gap-1.5">
-                  <Link to={`/admin/applications/${app.id}`} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-350 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">Open</Link>
-                  <button onClick={() => run(() => adminApi.approve(app.id))} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-green-600 dark:text-green-400 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">Approve</button>
+                  <Link to={`/admin/applications/${app.id}`} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-350 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">Review</Link>
                   <button onClick={() => { setRejectId(app.id); setReason(''); }} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors">Reject</button>
                 </div>
               </td>

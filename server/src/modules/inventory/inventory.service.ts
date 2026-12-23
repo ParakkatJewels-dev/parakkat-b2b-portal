@@ -19,20 +19,20 @@ interface Actor {
   actorRole: ActorRole;
 }
 
-/** Adjusts a resort's room availability for the channel policy (used at search). */
+/** Adjusts a resort's room availability for the channel policy (used at search). Null agency: no allotments. */
 export async function applyChannelPolicy(
   resortId: string,
   rooms: RoomTypeAvailability[],
   checkIn: Date,
   checkOut: Date,
-  agencyId: string,
+  agencyId: string | null,
 ): Promise<RoomTypeAvailability[]> {
   if (rooms.length === 0) return rooms;
 
   const now = new Date();
   const [policies, allotments, bookedRaw, nonCommittedRaw] = await Promise.all([
     prisma.channelPolicy.findMany({ where: { resortId, startDate: { lte: checkOut }, endDate: { gte: checkIn } } }),
-    prisma.allotment.findMany({ where: { agencyId, resortId, startDate: { lte: checkOut }, endDate: { gte: checkIn } } }),
+    agencyId ? prisma.allotment.findMany({ where: { agencyId, resortId, startDate: { lte: checkOut }, endDate: { gte: checkIn } } }) : [],
     prisma.booking.groupBy({
       by: ['roomTypeId'],
       where: {

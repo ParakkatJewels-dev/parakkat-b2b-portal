@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query';
 import { Link } from '../lib/router';
 import { AppShell } from '../components/layout/AppShell';
+import { PageHeader } from '../components/ui/kit';
 import { StatCard, inr } from '../components/dashboard/StatCard';
 import { StatusDonut, TrendChart } from '../components/dashboard/lazyCharts';
 import { Icons } from '../components/layout/icons';
@@ -26,8 +27,9 @@ export function AgencyDashboard() {
 
   return (
     <AppShell title="Dashboard">
+      <PageHeader title="Dashboard" subtitle="Your bookings, spending and credit at a glance." />
       {isLoading && (
-        <div className="space-y-6">
+        <div role="status" aria-label="Loading dashboard" className="space-y-6">
           <SkeletonStats count={4} />
           <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
             <SkeletonChart className="h-64 lg:col-span-2" />
@@ -82,7 +84,7 @@ export function AgencyDashboard() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-xs uppercase text-slate-400">
-                  <th className="pb-2">Resort / Room</th>
+                  <th className="pb-2">Property / Room</th>
                   <th className="pb-2">Dates</th>
                   <th className="pb-2">Status</th>
                   <th className="pb-2 text-right">Amount</th>

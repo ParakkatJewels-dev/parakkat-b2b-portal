@@ -23,17 +23,17 @@ export function StatCard({
 }) {
   return (
     <div
-      className={`flex min-h-[132px] min-w-0 flex-col justify-between rounded-[22px] p-4 ${
+      className={`flex min-h-[148px] min-w-0 flex-col justify-between rounded-[22px] p-4 ${
         highlight ? 'bg-[var(--accent-fill)] text-[#151515]' : 'bg-[var(--surface)] text-[var(--ink)]'
       }`}
     >
       <div className="flex items-start justify-between gap-2">
-        <div className={`text-sm ${highlight ? 'text-[#151515]/70' : 'text-[var(--muted)]'}`}>{label}</div>
-        <span className={`[&>svg]:h-4 [&>svg]:w-4 ${highlight ? 'text-[#151515]/70' : 'text-[var(--muted)]'}`}>{icon}</span>
+        <div className={`text-base font-semibold leading-snug ${highlight ? 'text-[#151515]/80' : 'text-[var(--ink)] opacity-75'}`}>{label}</div>
+        <span className={`[&>svg]:h-5 [&>svg]:w-5 ${highlight ? 'text-[#151515]/70' : 'text-[var(--muted)]'}`}>{icon}</span>
       </div>
       <div>
-        <div className="break-words text-[22px] font-bold leading-none tabular-nums sm:text-[30px]">{value}</div>
-        {hint && <div className={`mt-2 text-xs ${highlight ? 'text-[#151515]/70' : 'text-[var(--muted)]'}`}>{hint}</div>}
+        <div className="stat-value break-words text-[26px] font-bold leading-tight tabular-nums sm:text-[32px] 2xl:text-[38px]">{value}</div>
+        {hint && <div className={`mt-1.5 text-sm ${highlight ? 'text-[#151515]/70' : 'text-[var(--muted)]'}`}>{hint}</div>}
       </div>
     </div>
   );

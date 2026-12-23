@@ -2,6 +2,8 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '../../components/layout/AppShell';
 import { Button, Field, Input, PageHeader, Tabs, Toggle } from '../../components/ui/kit';
+import { Loading } from '../../components/ui/PageSkeletons';
+import { SkeletonForm } from '../../components/ui/Skeleton';
 import * as adminApi from '../../api/admin.api';
 import * as settingsApi from '../../api/settings.api';
 import type { AllSettings } from '../../api/settings.api';
@@ -20,7 +22,7 @@ export function SettingsPage() {
   };
 
   // --- System settings (company / financial / booking / portal) --------------
-  const { data: settings } = useQuery({ queryKey: ['settings'], queryFn: settingsApi.getSettings });
+  const { data: settings, isLoading: readingSettings } = useQuery({ queryKey: ['settings'], queryFn: settingsApi.getSettings });
   const [form, setForm] = useState<AllSettings | null>(null);
   useEffect(() => {
     if (settings && !form) setForm(structuredClone(settings));
@@ -39,7 +41,7 @@ export function SettingsPage() {
   const saving = (group: keyof AllSettings) => saveGroup.isPending && saveGroup.variables?.group === group;
 
   // --- Commercial tiers (separate store) -------------------------------------
-  const { data: tiers } = useQuery({ queryKey: ['tiers'], queryFn: adminApi.listTiers });
+  const { data: tiers, isLoading: readingTiers } = useQuery({ queryKey: ['tiers'], queryFn: adminApi.listTiers });
   const [localTiers, setLocalTiers] = useState<Record<string, TierPreset> | null>(null);
   useEffect(() => {
     if (tiers && !localTiers) setLocalTiers(JSON.parse(JSON.stringify(tiers)));
@@ -85,6 +87,7 @@ export function SettingsPage() {
       />
 
       <div className="w-full space-y-3">
+        {(tab === 'agency_tiers' ? readingTiers : readingSettings) && <Loading label="Loading settings"><SkeletonForm sections={1} fields={6} /></Loading>}
         {tab === 'company' && form && (
           <div className="rounded-xl border border-slate-200 bg-white p-4">
             <div className="mb-3 text-sm font-semibold text-slate-700">Company Information</div>
@@ -199,6 +202,7 @@ export function SettingsPage() {
             {banner}
           </div>
         )}
+
 
         {tab === 'portal' && form && (
           <div className="space-y-3">

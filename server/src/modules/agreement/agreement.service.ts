@@ -16,15 +16,25 @@ interface Actor {
   actorRole: ActorRole;
 }
 
+const escapeHtml = (text: string) =>
+  text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
 /** Builds the partnership agreement HTML embedding the agreed commercial terms + standard clauses. */
 export function buildAgreementHtml(
   agency: Agency,
   config: CommercialConfiguration,
 ): string {
+  // GSTIN and PAN are optional at registration (Onboarding SOP §3).
+  const ids = [agency.gstin && `GSTIN ${agency.gstin}`, agency.pan && `PAN ${agency.pan}`].filter(Boolean);
+  const optional = [
+    config.creditPeriodDays != null && `<li>Credit period: ${config.creditPeriodDays} days</li>`,
+    config.cancellationTerms && `<li>Cancellation, refund and amendment: ${escapeHtml(config.cancellationTerms)}</li>`,
+    agency.agreementVersion && `<li>Agreement version: ${escapeHtml(agency.agreementVersion)}</li>`,
+    agency.contractValidUntil && `<li>Valid until: ${agency.contractValidUntil.toISOString().slice(0, 10)}</li>`,
+  ].filter(Boolean);
   return `<!doctype html><html><body>
   <h1>Partnership Agreement</h1>
-  <p>This agreement is between the Company and <strong>${agency.legalName}</strong>
-     (GSTIN ${agency.gstin}, PAN ${agency.pan}).</p>
+  <p>This agreement is between the Company and <strong>${escapeHtml(agency.legalName)}</strong>${ids.length ? ` (${ids.join(', ')})` : ''}.</p>
   <h2>Commercial terms</h2>
   <ul>
     <li>Tier: ${config.tier}</li>
@@ -32,7 +42,9 @@ export function buildAgreementHtml(
     <li>Credit limit: ₹${config.creditLimit.toString()}</li>
     <li>Payment terms: ${config.paymentTerms}</li>
     <li>Agency markup: ${config.markupPct.toString()}%</li>
+    ${optional.join('\n    ')}
   </ul>
+  <p>The rates in this agreement are confidential between the agency and Parakkat Nature Resorts.</p>
   <h2>Standard clauses</h2>
   <p>The agency price is computed as base rate × (1 + markup%). All financial
      obligations are settled on the agency price. The portal is for business
@@ -221,7 +233,8 @@ export async function activateAgencyForApplication(
   }
   await prisma.agency.update({
     where: { id: agency.id },
-    data: { status: 'ACTIVE', activatedAt: new Date() },
+    // Signing is the agency's acceptance of the versioned terms (Onboarding SOP §5, §7).
+    data: { status: 'ACTIVE', activatedAt: new Date(), agreementAcceptedAt: agency.agreementAcceptedAt ?? new Date() },
   });
 
   // Create the initial agency user (idempotent).

@@ -1,5 +1,4 @@
 import type { CSSProperties, ReactNode } from 'react';
-import localFont from 'next/font/local';
 import { Link } from '../lib/router';
 import { ThemeToggle } from '../components/ThemeToggle';
 import natureLogo from './parakkat-nature-logo-white.png';
@@ -9,23 +8,6 @@ import natureLogo from './parakkat-nature-logo-white.png';
  * page with an indigo panel on the left and the form on the right. Change the theme here and
  * every one of those pages follows.
  */
-
-// Century Gothic is a licensed font, so it can't be bundled: it is used where it is installed (it often
-// comes with Microsoft Office). Everyone else gets Questrial, a free font that looks very similar.
-// Questrial has a single weight, so these heavier ones were made from it (see fonts/OFL-Questrial.txt).
-const questrial = localFont({
-  src: [
-    { path: './fonts/questrial-medium.woff2', weight: '500' },
-    { path: './fonts/questrial-semibold.woff2', weight: '600' },
-    { path: './fonts/questrial-bold.woff2', weight: '700' },
-  ],
-  display: 'swap',
-});
-/** The portal-wide font (sign-in pages, AppShell and dialogs). Normal text is medium weight. */
-export const PORTAL_FONT: CSSProperties = {
-  fontFamily: `'Century Gothic', CenturyGothic, ${questrial.style.fontFamily}, sans-serif`,
-  fontWeight: 500,
-};
 
 /** "Parakkat" large, with "B2B Portal" on its own line underneath, both in the page's font. */
 function BrandName({ scriptClass, restClass, className = '' }: { scriptClass: string; restClass: string; className?: string }) {
@@ -209,14 +191,15 @@ interface AuthShellProps {
   notch?: ReactNode;
   /** `start` for long forms that should begin at the top instead of centring. */
   align?: 'center' | 'start';
+  /** Gives the form side more room (the panel takes less), for long forms. */
+  wide?: boolean;
   children: ReactNode;
 }
 
 /** White page, indigo panel on the left (large screens only), content on the right. */
-export function AuthShell({ panelLabel, panel, notch, align = 'center', children }: AuthShellProps) {
+export function AuthShell({ panelLabel, panel, notch, align = 'center', wide = false, children }: AuthShellProps) {
   return (
     <div
-      style={PORTAL_FONT}
       className="relative min-h-screen bg-[var(--card)] antialiased [--card:#ffffff] dark:[--card:#0f172a]"
     >
       {/* The page is plain white here, so the switch gets a faint grey track to stay visible. */}
@@ -224,10 +207,10 @@ export function AuthShell({ panelLabel, panel, notch, align = 'center', children
         <ThemeToggle />
       </div>
 
-      <div className="grid min-h-screen animate-fade-in lg:grid-cols-2">
+      <div className={`grid min-h-screen animate-fade-in ${wide ? 'lg:grid-cols-[2fr_3fr]' : 'lg:grid-cols-2'}`}>
         <section
           aria-label={panelLabel}
-          className={`sticky top-0 m-4 hidden h-[calc(100vh-2rem)] min-h-[560px] flex-col overflow-hidden rounded-[22px] bg-[#eef36b] lg:flex ${notch ? 'rounded-br-none' : ''}`}
+          className={`sticky top-4 m-4 hidden h-[calc(100vh-2rem)] min-h-[560px] flex-col overflow-hidden rounded-[22px] bg-[#eef36b] lg:flex ${notch ? 'rounded-br-none' : ''}`}
         >
           <StructureBackdrop />
 

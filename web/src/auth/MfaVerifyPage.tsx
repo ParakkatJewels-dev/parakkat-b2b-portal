@@ -46,7 +46,7 @@ export function MfaVerifyPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-100">
       <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-lg bg-white p-8 shadow-md">
-        <h1 className="mb-2 text-xl font-semibold text-slate-900">Verify your identity</h1>
+        <h1 className="mb-2 text-slate-900">Verify your identity</h1>
         <p className="mb-6 text-sm text-slate-500">
           Enter the 6-digit code from your {state.mfaMethod === 'EMAIL' ? 'email' : 'authenticator app'}.
         </p>
@@ -128,7 +128,7 @@ export function MfaSetupPage() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-slate-100">
       <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-lg bg-white p-8 shadow-md">
-        <h1 className="mb-2 text-xl font-semibold text-slate-900">Set up two-factor authentication</h1>
+        <h1 className="mb-2 text-slate-900">Set up two-factor authentication</h1>
         <p className="mb-4 text-sm text-slate-500">
           This role requires MFA. Scan the QR code with an authenticator app, then enter the code
           it generates.

@@ -1,15 +1,19 @@
 import { type ReactNode, useEffect, useMemo, useState } from 'react';
-import { PiArrowLeftLight } from 'react-icons/pi';
+import { PiArrowLeftLight, PiKeyLight } from 'react-icons/pi';
 import { Link, useBack, useLocation, useNavigate } from '../../lib/router';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as authApi from '../../api/auth.api';
 import * as dashboardApi from '../../api/dashboard.api';
 import { useAuth } from '../../hooks/useAuth';
+import { startNewSessionSlot } from '../../store/sessionSlot';
+import { isSessionSharedWithOtherTabs } from '../../store/sessionTabs';
 import { Icons, type IconName } from './icons';
 import { ThemeToggle } from '../ThemeToggle';
-import { BrandMark, PORTAL_FONT } from '../../auth/AuthLayout';
+import { BrandMark } from '../../auth/AuthLayout';
 import { UserCapsule } from './UserCapsule';
+import { AssistantButton, AssistantIconButton, AssistantPanel } from './Assistant';
 import { confirmDanger } from '../../lib/alerts';
+import { findRooms, looksLikeRoomNumber, roomNumbersQuery, roomPath } from '../../shared/roomSearch';
 
 /** One sidebar entry; sub-functions live inside section pages as tabs/actions. */
 export interface NavNode {
@@ -35,11 +39,29 @@ const NAV_GROUPS: Record<string, NavGroup[]> = {
       ],
     },
     {
-      category: 'Portals & Inventory',
+      category: 'Allocation',
+      items: [{ label: 'Allocation Chart', icon: 'bookings', to: '/admin/allocation-chart' }],
+    },
+    {
+      category: 'Agencies & Agents',
       items: [
         { label: 'Agency Management', icon: 'agencies', to: '/admin/agencies' },
         { label: 'Agent Management', icon: 'agents', to: '/admin/agents' },
-        { label: 'Resort Management', icon: 'resorts', to: '/admin/resorts' },
+      ],
+    },
+    {
+      category: 'User Management',
+      items: [
+        { label: 'Users', icon: 'users', to: '/admin/users' },
+        { label: 'Coupons', icon: 'ticket', to: '/admin/coupons' },
+        { label: 'Incentives', icon: 'incentive', to: '/admin/incentives' },
+      ],
+    },
+    {
+      category: 'Properties & Pricing',
+      items: [
+        { label: 'Quick Booking', icon: 'bookings', to: '/admin/quick-booking' },
+        { label: 'Property Management', icon: 'resorts', to: '/admin/resorts' },
         { label: 'Pricing Management', icon: 'pricing', to: '/admin/pricing' },
         { label: 'Channel Inventory', icon: 'resorts', to: '/admin/inventory' },
       ],
@@ -85,8 +107,12 @@ const NAV_GROUPS: Record<string, NavGroup[]> = {
       category: 'Core Services',
       items: [
         { label: 'Dashboard', icon: 'dashboard', to: '/' },
-        { label: 'Resort Search', icon: 'search', to: '/book' },
+        { label: 'Property Search', icon: 'search', to: '/book' },
       ],
+    },
+    {
+      category: 'Properties',
+      items: [{ label: 'Properties', icon: 'resorts', to: '/properties' }],
     },
     {
       category: 'Management',
@@ -122,6 +148,10 @@ const NAV_GROUPS: Record<string, NavGroup[]> = {
       ],
     },
     {
+      category: 'Properties',
+      items: [{ label: 'Properties', icon: 'resorts', to: '/properties' }],
+    },
+    {
       category: 'Operational Logs',
       items: [
         { label: 'Booking Management', icon: 'bookings', to: '/agent/bookings' },
@@ -139,10 +169,15 @@ const NAV_GROUPS: Record<string, NavGroup[]> = {
   ],
 };
 
+/** Makes the fine lines of the icon set bolder, to match the bold text of the sidebar links. */
+const BOLD_ICON = 'stroke-current [stroke-width:9]';
+
 /** Icons for the group main links in the sidebar. */
 const GROUP_ICONS: Record<string, IconName> = {
   'Core Services': 'dashboard',
-  'Portals & Inventory': 'resorts',
+  'Agencies & Agents': 'agencies',
+  'User Management': 'users',
+  'Properties & Pricing': 'resorts',
   Operations: 'bookings',
   'Finance & Analytics': 'finance',
   'System Configuration': 'settings',
@@ -157,17 +192,30 @@ const GROUP_ICONS: Record<string, IconName> = {
 const AGENT_MOBILE_NAV = [
   { label: 'Home', icon: 'dashboard' as const, to: '/' },
   { label: 'Book', icon: 'search' as const, to: '/book' },
+  { label: 'Properties', icon: 'resorts' as const, to: '/properties' },
   { label: 'Bookings', icon: 'bookings' as const, to: '/agent/bookings' },
   { label: 'Profile', icon: 'agents' as const, to: '/agent/profile' },
 ];
 
 let savedScrollTop = 0;
 
-export function AppShell({ children, title: _title }: { children: ReactNode; title?: string }) {
+/** `onBack` replaces where the Back button goes, for a page that opens a view inside itself. */
+export function AppShell({ children, title: _title, onBack }: { children: ReactNode; title?: string; onBack?: () => void }) {
   const navigate = useNavigate();
   const location = useLocation();
   const { user, clearSession } = useAuth();
-  const groups = NAV_GROUPS[user?.role ?? ''] ?? [];
+  // Signing in returns only the basics, so whether an admin is sales staff is read from the profile.
+  const { data: profile } = useQuery({ queryKey: ['me', user?.id], queryFn: authApi.getMe, enabled: user?.role === 'ADMIN' && user.staffRole === undefined, staleTime: 5 * 60_000 });
+  const staffRole = user?.staffRole ?? profile?.staffRole ?? null;
+  // Users are for full admins only; settings also for a Sales Executive. Kept stable between renders: a new list
+  // every render would reset the open menu groups on every render, over and over.
+  const groups = useMemo(() => {
+    const all = NAV_GROUPS[user?.role ?? ''] ?? [];
+    if (!staffRole) return all;
+    return all
+      .filter((g) => staffRole === 'SALES_EXECUTIVE' || g.category !== 'System Configuration')
+      .map((g) => (g.category === 'User Management' ? { ...g, items: g.items.filter((i) => i.to !== '/admin/users') } : g));
+  }, [user?.role, staffRole]);
   // The menu: Dashboard as a direct link, then each group as a main link whose pages are its
   // sub-links. A group left with a single page shows that page directly instead of a one-item folder.
   const nodes = useMemo<NavNode[]>(() => {
@@ -188,6 +236,15 @@ export function AppShell({ children, title: _title }: { children: ReactNode; tit
   const [mobileOpen, setMobileOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
+
+  // Rooms by number, or by the name of their category
+  const queryClient = useQueryClient();
+  const isAdmin = user?.role === 'ADMIN';
+  const canFindRooms = isAdmin || user?.role === 'AGENCY' || user?.role === 'AGENT';
+  const { data: roomNumbers } = useQuery({ ...roomNumbersQuery, enabled: canFindRooms && searchQuery.trim() !== '' });
+  const foundRooms = useMemo(() => findRooms(roomNumbers ?? [], searchQuery).slice(0, 6), [roomNumbers, searchQuery]);
+  const severalProperties = new Set(roomNumbers?.map((t) => t.resortId)).size > 1;
+  const noSuchRoom = !!roomNumbers && foundRooms.length === 0 && looksLikeRoomNumber(searchQuery);
 
   // Command palette options and features suggestion lookup
   const suggestedCommands = useMemo(() => {
@@ -277,9 +334,26 @@ export function AppShell({ children, title: _title }: { children: ReactNode; tit
     setSearchQuery(params.get('search') ?? '');
   }, [location.search, location.pathname]);
 
-  const handleSearchSubmit = (e: React.FormEvent) => {
+  const handleSearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
+    if (canFindRooms) {
+      // Enter can come before the room numbers have loaded.
+      const found = findRooms(await queryClient.ensureQueryData(roomNumbersQuery).catch(() => []), searchQuery);
+      // Two properties can have a room with the same number: then the list under the box lets people choose.
+      const room = (found[0]?.exact && !found[1]?.exact) || found.length === 1 ? found[0] : undefined;
+      if (room) {
+        setShowSuggestions(false);
+        setSearchQuery('');
+        navigate(roomPath(room, isAdmin));
+        return;
+      }
+      // Several rooms start with this number, or none does: the list under the box says so.
+      if (looksLikeRoomNumber(searchQuery)) {
+        setShowSuggestions(true);
+        return;
+      }
+    }
     setShowSuggestions(false);
     if (user?.role === 'ADMIN' || user?.role === 'VERIFIER') {
       navigate(`/admin/agencies?search=${encodeURIComponent(searchQuery.trim())}`);
@@ -308,7 +382,8 @@ export function AppShell({ children, title: _title }: { children: ReactNode; tit
   };
   // Without an earlier page (reload, direct link), a detail page goes back to its list, others to the dashboard.
   const parentList = groups.flatMap((g) => g.items).find((item) => item.to && item.to !== '/' && activePath.startsWith(`${item.to}/`));
-  const goBack = useBack(activePath === '/' ? null : (parentList?.to ?? '/'));
+  const goToPrevious = useBack(activePath === '/' ? null : (parentList?.to ?? '/'));
+  const goBack = onBack ?? goToPrevious;
   const nodeActive = (n: NavNode): boolean =>
     leafActive(n.to) || (n.children?.some(nodeActive) ?? false);
 
@@ -350,15 +425,21 @@ export function AppShell({ children, title: _title }: { children: ReactNode; tit
     setShowSuggestions(false);
     if (!(await confirmDanger('Log out?', 'You will need to sign in again to continue.', 'Log out'))) return;
     try {
-      await authApi.logout();
+      if (await isSessionSharedWithOtherTabs()) {
+        // Another tab still uses this sign-in: leave it alone and only detach this tab. The last tab
+        // to log out ends the session on the server.
+        startNewSessionSlot();
+      } else {
+        await authApi.logout();
+      }
     } finally {
       clearSession();
       navigate('/login');
     }
   }
 
-  const navItemBase = 'flex h-10 items-center gap-2.5 rounded-xl px-3 text-[14px] transition-colors';
-  const navSubItemBase = 'flex h-9 items-center gap-2.5 rounded-[10px] px-3 text-[13px] transition-colors';
+  const navItemBase = 'flex h-10 items-center gap-2.5 rounded-xl px-3 text-[15px] transition-colors';
+  const navSubItemBase = 'flex h-9 items-center gap-2.5 rounded-[10px] px-3 text-[14px] transition-colors';
   const navIdle = 'text-[var(--ink)] hover:bg-[var(--inner)]';
   const navActive = 'bg-[var(--primary)] text-[var(--on-primary)]';
 
@@ -374,10 +455,10 @@ export function AppShell({ children, title: _title }: { children: ReactNode; tit
       return (
         <div key={id}>
           <button onClick={() => toggleOpen(id)} aria-expanded={isOpen} className={`${navItemBase} w-full ${active ? 'font-medium' : ''} ${navIdle}`}>
-            {Icon ? <Icon className="h-[18px] w-[18px] shrink-0" /> : <span className="w-1" />}
+            {Icon ? <Icon className={`h-[22px] w-[22px] shrink-0 ${BOLD_ICON}`} /> : <span className="w-1" />}
             <span className="flex-1 truncate text-left font-semibold">{node.label}</span>
             {showBadge && <span className="text-xs tabular-nums text-[var(--muted)]">{ekycCount}</span>}
-            <Icons.chevronDown className={`h-3.5 w-3.5 shrink-0 text-[var(--muted)] transition-transform ${isOpen ? '' : '-rotate-90'}`} />
+            <Icons.chevronDown className={`h-3.5 w-3.5 shrink-0 ${BOLD_ICON} text-[var(--muted)] transition-transform ${isOpen ? '' : '-rotate-90'}`} />
           </button>
           {isOpen && (
             <div className="ml-[22px] mt-1 space-y-1 border-l border-[var(--line)] pl-1.5">
@@ -398,7 +479,7 @@ export function AppShell({ children, title: _title }: { children: ReactNode; tit
         className={`${sub ? navSubItemBase : navItemBase} ${active ? navActive : navIdle}`}
       >
         {Icon ? (
-          <Icon className={`${sub ? 'h-4 w-4' : 'h-[18px] w-[18px]'} shrink-0`} />
+          <Icon className={`${sub ? 'h-5 w-5' : 'h-[22px] w-[22px]'} shrink-0 ${BOLD_ICON}`} />
         ) : (
           <span className={`ml-1 h-1.5 w-1.5 shrink-0 rounded-full ${active ? 'bg-current' : 'bg-[var(--line)]'}`} />
         )}
@@ -410,17 +491,18 @@ export function AppShell({ children, title: _title }: { children: ReactNode; tit
     );
   }
 
+  const hasAssistant = user?.role === 'ADMIN' || user?.role === 'AGENCY' || user?.role === 'AGENT';
   const renderSidebar = () => (
     <>
       {/* Brand */}
-      <div className="flex items-center gap-1 px-5 pb-4 pt-8">
+      <div className="flex items-center gap-1.5 px-5 pb-6 pt-6">
         {/* --ink is near-black on the light theme and light on the dark one, so the logo stays visible. */}
-        <span className="flex h-11 w-11 shrink-0 items-center justify-center text-[var(--ink)]">
-          <BrandMark className="h-11 w-9" />
+        <span className="flex h-16 w-14 shrink-0 items-center justify-center text-[var(--ink)]">
+          <BrandMark className="h-16 w-[52px]" />
         </span>
-        <div className="min-w-0 flex-1 pt-2.5 leading-tight">
-          <div className="text-[22px] font-bold text-[var(--ink)]">Parakkat</div>
-          <div className="text-xs text-[var(--muted)]">B2B Portal</div>
+        <div className="min-w-0 flex-1 pt-[30px] leading-tight">
+          <div className="text-[25px] font-bold leading-none text-[var(--ink)]">Parakkat</div>
+          <div className="-mt-0.5 text-xs text-[var(--muted)]">B2B Portal</div>
         </div>
       </div>
 
@@ -438,6 +520,7 @@ export function AppShell({ children, title: _title }: { children: ReactNode; tit
       </nav>
 
 
+      {hasAssistant && <AssistantButton onOpen={() => setMobileOpen(false)} />}
       {user && <UserCapsule user={user} onLogout={handleLogout} />}
     </>
   );
@@ -446,7 +529,7 @@ export function AppShell({ children, title: _title }: { children: ReactNode; tit
     'flex h-11 w-11 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--ink)] transition-colors hover:bg-[var(--inner)]';
 
   return (
-    <div className="portal flex min-h-screen" style={PORTAL_FONT}>
+    <div className="portal flex min-h-screen">
       {/* Desktop sidebar: a floating rounded card */}
       <aside
         className="fixed bottom-3 left-3 top-3 z-30 hidden flex-col rounded-[28px] bg-[var(--surface)] w-[264px] lg:flex"
@@ -501,14 +584,41 @@ export function AppShell({ children, title: _title }: { children: ReactNode; tit
                   setSearchQuery(e.target.value);
                   setShowSuggestions(true);
                 }}
-                placeholder="Search"
+                placeholder={canFindRooms ? 'Search or room no.' : 'Search'}
+                aria-label={canFindRooms ? 'Search, or enter a room number' : 'Search'}
                 className="w-full border-0 !bg-transparent py-0.5 text-sm text-[var(--ink)] outline-none placeholder:text-[var(--muted)]"
               />
             </form>
 
-            {showSuggestions && searchQuery.trim() && suggestedCommands.length > 0 && (
+            {showSuggestions && searchQuery.trim() && (suggestedCommands.length > 0 || foundRooms.length > 0 || noSuchRoom) && (
               <div className="fixed inset-x-3 top-[60px] z-50 mt-2 rounded-[20px] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:w-full bg-[var(--surface)] p-2 shadow-xl animate-fade-up">
-                <div className="px-2.5 py-1 text-xs text-[var(--muted)]">Features & options</div>
+                {foundRooms.length > 0 && (
+                  <>
+                    <div className="px-2.5 py-1 text-xs text-[var(--muted)]">Rooms</div>
+                    {foundRooms.map((found) => (
+                      <button
+                        key={`${found.type.resortId}/${found.type.roomTypeId}/${found.room?.key ?? ''}`}
+                        type="button"
+                        onClick={() => {
+                          setShowSuggestions(false);
+                          setSearchQuery('');
+                          navigate(roomPath(found, isAdmin));
+                        }}
+                        className="flex w-full items-center gap-2.5 rounded-2xl px-2.5 py-2 text-left text-sm text-[var(--ink)] transition-colors hover:bg-[var(--inner)]"
+                      >
+                        <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--inner)] text-[var(--muted)]">
+                          {found.room ? <PiKeyLight aria-hidden className="h-4 w-4" /> : <Icons.resorts className="h-4 w-4" />}
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <div className="truncate">{found.room ? `Room ${found.room.code}` : found.type.roomTypeName}</div>
+                          <div className="truncate text-xs text-[var(--muted)]">{[found.room ? found.type.roomTypeName : `Category, ${found.type.rooms.length} room${found.type.rooms.length === 1 ? '' : 's'}`, severalProperties && found.type.resortName].filter(Boolean).join(' · ')}</div>
+                        </div>
+                      </button>
+                    ))}
+                  </>
+                )}
+                {noSuchRoom && <p role="status" className="px-2.5 py-2 text-sm text-[var(--ink)]">No room with this number</p>}
+                {suggestedCommands.length > 0 && <div className="px-2.5 py-1 text-xs text-[var(--muted)]">Features & options</div>}
                 <div className="space-y-0.5">
                   {suggestedCommands.map((cmd, index) => {
                     const Icon = Icons[cmd.icon as keyof typeof Icons] || Icons.dashboard;
@@ -539,6 +649,8 @@ export function AppShell({ children, title: _title }: { children: ReactNode; tit
           </div>
 
           <div className="flex shrink-0 items-center gap-2">
+            {/* Agents have no menu on a phone, so the assistant opens from here. */}
+            {user?.role === 'AGENT' && <AssistantIconButton className={`${roundButton} lg:hidden`} />}
             <ThemeToggle />
             <button className={`${roundButton} relative`} aria-label="Notifications">
               <Icons.bell className="h-[18px] w-[18px]" />
@@ -546,8 +658,10 @@ export function AppShell({ children, title: _title }: { children: ReactNode; tit
           </div>
         </header>
 
-        <main className={`flex-1 px-3 pt-1 sm:px-4 lg:px-6 ${user?.role === 'AGENT' ? 'pb-24 lg:pb-6' : 'pb-6'}`}>{children}</main>
+        <main className={`flex-1 px-3 pt-6 sm:px-4 lg:px-6 ${user?.role === 'AGENT' ? 'pb-24 lg:pb-6' : 'pb-6'}`}>{children}</main>
       </div>
+
+      {hasAssistant && <AssistantPanel />}
 
       {/* Bottom nav for agents on small screens */}
       {user?.role === 'AGENT' && (
@@ -560,7 +674,7 @@ export function AppShell({ children, title: _title }: { children: ReactNode; tit
                 <Link
                   key={item.label}
                   to={item.to}
-                  className={`flex h-12 w-16 flex-col items-center justify-center rounded-full transition-colors ${
+                  className={`flex h-12 min-w-0 max-w-16 flex-1 flex-col items-center justify-center rounded-full transition-colors ${
                     active ? 'bg-[var(--primary)] text-[var(--on-primary)]' : 'text-[var(--muted)] hover:text-[var(--ink)]'
                   }`}
                 >

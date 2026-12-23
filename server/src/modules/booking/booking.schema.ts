@@ -49,6 +49,8 @@ export const createBookingSchema = z.object({
   extraBeds: z.number().int().min(0).max(10).optional(),
   // B2B resale layer — per-booking override of the agency's default resale markup.
   resaleMarkupPct: z.number().min(0).max(500).optional(),
+  // A sales agent's coupon code. Saved with the booking for the agent's incentive; no discount yet.
+  couponCode: z.string().trim().max(30).optional(),
   guest: guestSchema.optional(),
 });
 

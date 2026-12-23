@@ -1,6 +1,9 @@
 import { env } from '../../config/env';
 import { MockInventoryClient } from './mockInventory';
 import { HotsoftInventoryClient } from './hotsoftInventory';
+import { RateChartInventoryClient } from './rateChartInventory';
+import { loadRoomAdditions } from './roomAdditions';
+import { loadSeasonPlan } from './seasonPlan';
 import type { InventoryClient } from './inventory.types';
 
 export type {
@@ -10,6 +13,7 @@ export type {
   CreateReservationResult,
   DayUseOption,
   OccupancyConfig,
+  RateCard,
   RatePlan,
   RatePlanCode,
   RatesQuery,
@@ -19,6 +23,8 @@ export type {
   RoomSourceDetails,
   RoomTypeAvailability,
   RoomTypeRates,
+  RoomFacts,
+  RoomUnit,
   StayType,
 } from './inventory.types';
 
@@ -26,7 +32,8 @@ let instance: InventoryClient | undefined;
 
 /**
  * Hotel inventory source. `mock` is the in-memory dev catalogue; `hotsoft` reads properties,
- * rooms, tariffs and live availability from HotSoft (read-only, booking blocked); `crs` will be
+ * rooms, tariffs and live availability from HotSoft (read-only, booking blocked); `ratechart` is the
+ * resort's own rate charts (prices only, booking blocked); `crs` will be
  * the hotel's CRS once its API documentation arrives (docs/CRS-API-REQUIREMENTS.md
  * is the request we sent them). Selecting `crs` before the client exists fails
  * loudly here rather than pretending to work.
@@ -48,6 +55,8 @@ export function getInventoryClient(): InventoryClient {
         timeoutMs: env.HOTSOFT_TIMEOUT_MS,
         cacheTtlMs: env.AVAILABILITY_CACHE_TTL_SECONDS * 1000,
       });
+    } else if (env.INVENTORY_PROVIDER === 'ratechart') {
+      instance = new RateChartInventoryClient(loadRoomAdditions, loadSeasonPlan);
     } else {
       instance = new MockInventoryClient();
     }

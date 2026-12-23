@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import type { AuthUser } from '../types/auth';
 import { clearNavigationState } from '../lib/router';
 import { getSessionSlot } from './sessionSlot';
+import { holdSessionSlot, releaseSessionSlot } from './sessionTabs';
 
 interface AuthState {
   // Access token lives in memory only — never localStorage/sessionStorage,
@@ -26,11 +27,13 @@ export const useAuthStore = create<AuthState>((set) => ({
   user: null,
   setSession: (accessToken, user) => {
     localStorage.setItem(hintKey(), '1');
+    holdSessionSlot();
     set({ accessToken, user });
   },
   setAccessToken: (accessToken) => set({ accessToken }),
   clearSession: () => {
     localStorage.removeItem(hintKey());
+    releaseSessionSlot();
     clearNavigationState(); // e.g. a pending MFA token carried to /mfa/*
     set({ accessToken: null, user: null });
   },

@@ -88,7 +88,7 @@ export function ResumePage() {
         </div>
 
         {/* Header */}
-        <h1 className="mt-6 text-3xl font-bold text-[#0f172a] dark:text-white">Resume Application</h1>
+        <h1 className="mt-6 text-[#0f172a] dark:text-white">Resume Application</h1>
         <p className={`mt-2 text-sm ${mutedTextClass}`}>Provide reference credentials to retrieve your draft workspace</p>
 
         <form onSubmit={handleSubmit} className="mt-7 space-y-4">

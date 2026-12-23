@@ -22,7 +22,7 @@ const INK_SERIES = 'currentColor';
 const MONEY_SERIES = '#9b988f'; // warm grey
 const EMPTY_RING = 'rgba(128, 128, 128, 0.18)'; // reads as a soft grey on light and dark cards
 const TOOLTIP = {
-  contentStyle: { borderRadius: 14, border: 'none', boxShadow: '0 8px 24px rgba(0,0,0,0.08)', fontSize: 12 },
+  contentStyle: { borderRadius: 14, border: 'none', boxShadow: '0 8px 24px rgba(0,0,0,0.08)', fontSize: 14 },
   itemStyle: { padding: 0 },
 };
 
@@ -44,20 +44,20 @@ export function TrendChart({ data, moneyLabel, height = 260 }: { data: SeriesPoi
     <ResponsiveContainer width="100%" height={height}>
       <LineChart data={chartData} margin={{ top: 8, right: 8, left: -8, bottom: 0 }}>
         <CartesianGrid stroke={GRID} vertical={false} />
-        <XAxis dataKey="label" stroke={AXIS} fontSize={12} tickLine={false} axisLine={false} />
-        <YAxis yAxisId="left" stroke={AXIS} fontSize={12} tickLine={false} axisLine={false} width={36} />
+        <XAxis dataKey="label" stroke={AXIS} fontSize={14} tickLine={false} axisLine={false} />
+        <YAxis yAxisId="left" stroke={AXIS} fontSize={14} tickLine={false} axisLine={false} width={36} />
         <YAxis
           yAxisId="right"
           orientation="right"
           stroke={AXIS}
-          fontSize={12}
+          fontSize={14}
           tickLine={false}
           axisLine={false}
           width={48}
           tickFormatter={(v: number) => (v >= 1000 ? `${Math.round(v / 1000)}k` : `${v}`)}
         />
         <Tooltip {...TOOLTIP} />
-        <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 12 }} />
+        <Legend iconType="circle" iconSize={8} wrapperStyle={{ fontSize: 14 }} />
         <Line yAxisId="left" type="monotone" dataKey="bookings" name="Bookings" stroke={INK_SERIES} strokeWidth={2.5} dot={false} activeDot={{ r: 4 }} />
         <Line yAxisId="right" type="monotone" dataKey="value" name={moneyLabel} stroke={MONEY_SERIES} strokeWidth={2} strokeDasharray="5 5" dot={false} activeDot={{ r: 4 }} />
       </LineChart>
@@ -96,17 +96,17 @@ export function Donut({
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
-          <span className="text-lg leading-none tabular-nums text-[var(--ink)]">{centerValue}</span>
-          {centerLabel && <span className="mt-1 text-xs text-[var(--muted)]">{centerLabel}</span>}
+          <span className="text-2xl font-bold leading-none tabular-nums text-[var(--ink)]">{centerValue}</span>
+          {centerLabel && <span className="mt-1 text-sm text-[var(--muted)]">{centerLabel}</span>}
         </div>
       </div>
-      <ul className="w-full space-y-2 text-sm">
+      <ul className="w-full space-y-2 text-base">
         {data.map((d) => (
           <li key={d.name} className="flex items-center gap-2">
             <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: d.color }} />
             <span className="text-[var(--ink)]">{d.name}</span>
-            <span className="ml-auto tabular-nums text-[var(--ink)]">{fmt(d.value)}</span>
-            <span className="w-10 text-right tabular-nums text-[var(--muted)]">{total ? Math.round((d.value / total) * 100) : 0}%</span>
+            <span className="ml-auto font-semibold tabular-nums text-[var(--ink)]">{fmt(d.value)}</span>
+            <span className="w-12 text-right tabular-nums text-[var(--muted)]">{total ? Math.round((d.value / total) * 100) : 0}%</span>
           </li>
         ))}
       </ul>
@@ -144,11 +144,11 @@ export function StatusDonut({ data }: { data: StatusCount[] }) {
           </PieChart>
         </ResponsiveContainer>
         <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-          <span className="text-xl tabular-nums text-[var(--ink)]">{total}</span>
-          <span className="text-xs text-[var(--muted)]">Total</span>
+          <span className="text-3xl font-bold tabular-nums text-[var(--ink)]">{total}</span>
+          <span className="text-sm text-[var(--muted)]">Total</span>
         </div>
       </div>
-      <ul className="w-full min-w-0 space-y-2 text-sm">
+      <ul className="w-full min-w-0 space-y-2 text-base">
         {data.map((d) => (
           <li key={d.state} className="flex items-center justify-between">
             <span className="flex items-center gap-2 text-slate-600">

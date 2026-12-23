@@ -2,8 +2,9 @@ import { useRef, useState, type FormEvent } from 'react';
 import { PiCheckCircleDuotone, PiWarningCircleDuotone, PiXCircleDuotone } from 'react-icons/pi';
 import * as bookingApi from '../api/booking.api';
 import type { BrowseRoom, RoomCheck } from '../api/booking.api';
-import { Button, Field, Input, Modal, inr } from '../components/ui/kit';
+import { Button, Modal, inr } from '../components/ui/kit';
 import { showAlert } from '../lib/alerts';
+import { StayDates } from '../shared/StayDates';
 import { OccStepper } from './OccStepper';
 
 export interface RoomStay {
@@ -93,22 +94,8 @@ export function RoomAvailabilityModal({
     <Modal title={room.roomTypeName} onClose={close}>
       <form onSubmit={check} className="pb-2">
         <p className="text-sm text-[var(--muted)]">{room.resortName}</p>
-        <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <Field label="Check-in">
-            <Input type="date" required disabled={checking} min={minCheckIn} max={maxCheckIn} value={stay.checkIn} onChange={(e) => change({ checkIn: e.target.value })} />
-          </Field>
-          <Field label="Check-out">
-            <Input
-              type="date"
-              required
-              disabled={checking}
-              min={stay.checkIn ? addDays(stay.checkIn, 1) : minCheckIn}
-              max={stay.checkIn ? addDays(stay.checkIn, maxNights) : undefined}
-              value={stay.checkOut}
-              onChange={(e) => change({ checkOut: e.target.value })}
-            />
-          </Field>
-        </div>
+        {room.guestsText && <p className="mt-1 text-sm text-[var(--ink)]">{room.guestsText}</p>}
+        <StayDates value={stay} min={minCheckIn} maxCheckIn={maxCheckIn} maxNights={maxNights} disabled={checking} className="mt-4 grid gap-3 sm:grid-cols-2" onChange={change} />
         {!noGuestLimit && (
           <div className="mt-4">
             <OccStepper label="Adults" hint="Includes children over 4" value={stay.adults} min={1} max={Math.max(1, Math.min(room.maxAdults ?? 20, left(stay.children + stay.extraBeds)))} disabled={checking} onChange={(adults) => change({ adults })} />
@@ -123,13 +110,13 @@ export function RoomAvailabilityModal({
               <div className="flex items-center gap-3">
                 {count === 0 ? (
                   <PiXCircleDuotone aria-hidden className="h-7 w-7 shrink-0 text-[#d93036]" />
-                ) : priced ? (
+                ) : priced && !result.availabilityUnknown ? (
                   <PiCheckCircleDuotone aria-hidden className="h-7 w-7 shrink-0 text-[#1f9d63]" />
                 ) : (
                   <PiWarningCircleDuotone aria-hidden className="h-7 w-7 shrink-0 text-[#c98216]" />
                 )}
                 <p className="text-base font-semibold text-[var(--ink)]">
-                  {count === 0 ? 'Sold out for these dates' : `${count} room${count === 1 ? '' : 's'} available`}
+                  {count === 0 ? 'Sold out for these dates' : result.availabilityUnknown ? 'Ask the resort if this room is free' : `${count} room${count === 1 ? '' : 's'} available`}
                 </p>
               </div>
               {count === 0 && <p className="mt-2 text-sm text-[var(--muted)]">Try other dates.</p>}
@@ -148,7 +135,7 @@ export function RoomAvailabilityModal({
                       {priced.nights} night{priced.nights === 1 ? '' : 's'} · {inr(plan.gst.totalWithGst)} with GST
                     </p>
                   </div>
-                  <Button type="button" variant="primary" onClick={() => onAdd(priced, stay)}>Add to booking</Button>
+                  <Button type="button" variant="primary" onClick={() => onAdd(priced, stay)}>Book now</Button>
                 </div>
               )}
             </div>

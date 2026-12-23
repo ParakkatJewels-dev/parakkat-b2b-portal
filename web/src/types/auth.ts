@@ -4,6 +4,8 @@ export interface AuthUser {
   id: string;
   email: string;
   role: Role;
+  /** Sales staff sign in as ADMIN; this says which sales role. Read from /users/me. */
+  staffRole?: 'SALES_MANAGER' | 'SALES_EXECUTIVE' | null;
   agencyId: string | null;
   mfaEnabled: boolean;
   mfaMethod: 'NONE' | 'TOTP' | 'EMAIL';

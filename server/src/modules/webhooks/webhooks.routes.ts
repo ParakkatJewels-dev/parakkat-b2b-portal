@@ -26,3 +26,12 @@ webhooksRouter.post('/digio', asyncHandler(webhooksController.handleDigioWebhook
  *     tags: [Webhooks]
  */
 webhooksRouter.post('/payment', asyncHandler(webhooksController.handlePaymentWebhook));
+
+/**
+ * @openapi
+ * /webhooks/whatsapp:
+ *   get: { summary: Meta's check that this address is ours, tags: [Webhooks] }
+ *   post: { summary: WhatsApp delivery reports and incoming messages (X-Hub-Signature-256 validated), tags: [Webhooks] }
+ */
+webhooksRouter.get('/whatsapp', webhooksController.verifyWhatsAppWebhook);
+webhooksRouter.post('/whatsapp', asyncHandler(webhooksController.handleWhatsAppWebhook));

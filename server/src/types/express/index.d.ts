@@ -3,6 +3,8 @@ import type { AgencyApplication, Role } from '@prisma/client';
 export interface AuthUser {
   id: string;
   role: Role;
+  /** Set for sales staff, who are ADMIN logins limited by modules/users/staffRole. */
+  staffRole?: 'SALES_MANAGER' | 'SALES_EXECUTIVE' | null;
   agencyId: string | null;
   mfaVerified: boolean;
   /** Supabase Auth session id (lib/identity); absent only for hand-built test requests. */

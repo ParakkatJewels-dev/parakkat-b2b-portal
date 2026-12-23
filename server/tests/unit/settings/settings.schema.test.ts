@@ -4,6 +4,7 @@ import {
   bookingSchema,
   companySchema,
   financialSchema,
+  googleSheetSchema,
   groupParamSchema,
   portalSchema,
   securitySchema,
@@ -12,7 +13,7 @@ import {
 // The System-Settings PUT body is validated per group against these schemas.
 describe('settings schemas', () => {
   it('exposes a schema for every settings group', () => {
-    expect(Object.keys(GROUP_SCHEMAS).sort()).toEqual(['booking', 'company', 'financial', 'portal', 'security']);
+    expect(Object.keys(GROUP_SCHEMAS).sort()).toEqual(['booking', 'company', 'financial', 'googleSheet', 'portal', 'security']);
   });
 
   describe('groupParamSchema', () => {
@@ -57,6 +58,20 @@ describe('settings schemas', () => {
     it('requires maintenanceMode to be boolean', () => {
       expect(portalSchema.safeParse({ maintenanceMode: true }).success).toBe(true);
       expect(portalSchema.safeParse({ maintenanceMode: 'yes' }).success).toBe(false);
+    });
+  });
+
+  describe('googleSheet', () => {
+    const id = '1AbCdEfGhIjKlMnOpQrStUvWxYz0123456789_-AbCdE';
+    it('accepts a spreadsheet link, or an empty value to remove it', () => {
+      for (const url of [`https://docs.google.com/spreadsheets/d/${id}/edit?gid=0#gid=0`, `https://docs.google.com/spreadsheets/u/0/d/${id}`, '']) {
+        expect(googleSheetSchema.safeParse({ url }).success).toBe(true);
+      }
+    });
+    it('rejects anything else', () => {
+      for (const url of ['javascript:alert(1)', `http://docs.google.com/spreadsheets/d/${id}`, `https://docs.google.com.evil.test/spreadsheets/d/${id}`, 'https://drive.google.com/drive/folders/abc', 'https://docs.google.com/spreadsheets/']) {
+        expect(googleSheetSchema.safeParse({ url }).success).toBe(false);
+      }
     });
   });
 

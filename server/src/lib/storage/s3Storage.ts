@@ -58,6 +58,10 @@ export class S3Storage implements StorageProvider {
     }));
   }
 
+  async getUploadUrl(key: string, contentType: string): Promise<string> {
+    return presign(this.client, new PutObjectCommand({ Bucket: this.bucket, Key: key, ContentType: contentType }), { expiresIn: 2 * 60 * 60 });
+  }
+
   async delete(key: string): Promise<void> {
     await this.client.send(new DeleteObjectCommand({ Bucket: this.bucket, Key: key }));
   }

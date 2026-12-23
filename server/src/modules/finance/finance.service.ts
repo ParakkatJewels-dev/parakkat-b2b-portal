@@ -9,7 +9,7 @@ import { ApiError } from '../../utils/apiError';
 import { recordAuditLogSafe } from '../audit/audit.service';
 import { notify } from '../notifications/notification.service';
 import { computeCancellation } from './cancellation';
-import { computeGst, generateIrn } from './gst';
+import { computeGst, generateIrn, pricesIncludeGst, splitPriceWithGst } from './gst';
 import { getInvoiceNumberFormat } from '../settings/settings.service';
 import { enqueueCrsEvent, flushOutbox } from './crsOutbox.service';
 import { businessYearMonth } from '../../utils/businessDate';
@@ -46,6 +46,7 @@ async function gstFieldsFor(booking: Booking) {
     nights: booking.nights,
     resortId: booking.resortId,
     recipientGstin: agency?.gstin,
+    priceIncludesGst: pricesIncludeGst(booking.resortId),
   });
   return {
     gstRate: g.gstRate,
@@ -61,22 +62,26 @@ async function gstFieldsFor(booking: Booking) {
   };
 }
 
-/** GST split for a credit note, mirroring the original invoice's rate & place-of-supply. */
-function creditNoteGst(invoice: Invoice, reductionTaxable: number) {
+/**
+ * GST split for a credit note, mirroring the original invoice's rate & place-of-supply. With `priceIncludesGst`
+ * the reduction already includes the GST, which is taken out of it.
+ */
+function creditNoteGst(invoice: Invoice, reduction: number, priceIncludesGst: boolean) {
   const rate = invoice.gstRate;
+  const reductionTaxable = priceIncludesGst && rate > 0 ? splitPriceWithGst(reduction, rate).taxableValue : reduction;
   const inter = Number(invoice.igst) > 0;
   let cgst = 0;
   let sgst = 0;
   let igst = 0;
   if (rate > 0) {
-    const tax = round2((reductionTaxable * rate) / 100);
+    const tax = priceIncludesGst ? round2(reduction - reductionTaxable) : round2((reductionTaxable * rate) / 100);
     if (inter) igst = tax;
     else {
       cgst = round2(tax / 2);
       sgst = round2(tax - cgst);
     }
   }
-  return { gstRate: rate, cgst, sgst, igst, total: round2(reductionTaxable + cgst + sgst + igst) };
+  return { taxableValue: reductionTaxable, gstRate: rate, cgst, sgst, igst, total: round2(reductionTaxable + cgst + sgst + igst) };
 }
 
 function parseNetDays(terms: string): number {
@@ -278,7 +283,7 @@ export async function applyCancellation(
 
       // v3 §6.4 — issue a GST credit note for the reduced/refunded portion.
       if (outcome.refundAmount > 0) {
-        const cn = creditNoteGst(invoice, outcome.refundAmount);
+        const cn = creditNoteGst(invoice, outcome.refundAmount, pricesIncludeGst(booking.resortId));
         await tx.creditNote.create({
           data: {
             number: creditNoteNumber(),
@@ -286,7 +291,6 @@ export async function applyCancellation(
             agencyId: booking.agencyId,
             correlationId: booking.correlationId,
             reason: `Cancellation — ${outcome.chargePct}% charge applied`,
-            taxableValue: outcome.refundAmount,
             ...cn,
             irn: generateIrn(`${booking.correlationId}:creditnote`),
           },

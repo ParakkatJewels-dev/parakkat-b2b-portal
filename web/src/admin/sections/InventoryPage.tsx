@@ -35,7 +35,7 @@ function Policies() {
   const del = useMutation({ mutationFn: inventoryApi.deletePolicy, onSuccess: () => qc.invalidateQueries({ queryKey: ['channel-policies'] }), onError: (e) => setError(extractError(e)) });
 
   const cols: Column<ChannelPolicy>[] = [
-    { header: 'Resort', className: 'font-mono text-xs text-slate-700', render: (p) => p.resortId },
+    { header: 'Property', className: 'font-mono text-xs text-slate-700', render: (p) => p.resortId },
     { header: 'Room type', render: (p) => p.roomTypeId ?? <span className="text-slate-400">All</span> },
     { header: 'Kind', render: (p) => <Badge tone={p.kind === 'STOP_SELL' ? 'red' : 'amber'}>{p.kind === 'STOP_SELL' ? 'Stop-sell' : 'Cap'}</Badge> },
     { header: 'Dates', render: (p) => <span className="text-slate-500">{formatDateRange(p.startDate, p.endDate)}</span> },
@@ -83,7 +83,7 @@ function PolicyModal({ onClose }: { onClose: () => void }) {
       <AlertMessage message={error} onClose={() => setError(null)} />
       <div className="space-y-3">
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Resort ID"><Input value={form.resortId} onChange={(e) => setForm({ ...form, resortId: e.target.value })} placeholder="resort-goa" /></Field>
+          <Field label="Property ID"><Input value={form.resortId} onChange={(e) => setForm({ ...form, resortId: e.target.value })} placeholder="parakkat-munnar" /></Field>
           <Field label="Room type ID (blank = all)"><Input value={form.roomTypeId} onChange={(e) => setForm({ ...form, roomTypeId: e.target.value })} placeholder="goa-deluxe" /></Field>
         </div>
         <div className="grid grid-cols-2 gap-3">
@@ -109,7 +109,7 @@ function Allotments() {
 
   const cols: Column<Allotment>[] = [
     { header: 'Agency', className: 'font-medium text-slate-800', render: (a) => a.agency?.legalName ?? a.agencyId.slice(0, 8) },
-    { header: 'Resort / Room', render: (a) => <span className="font-mono text-xs text-slate-600">{a.resortId} · {a.roomTypeId}</span> },
+    { header: 'Property / Room', render: (a) => <span className="font-mono text-xs text-slate-600">{a.resortId} · {a.roomTypeId}</span> },
     { header: 'Dates', render: (a) => <span className="text-slate-500">{formatDateRange(a.startDate, a.endDate)}</span> },
     { header: 'Rooms', align: 'right', render: (a) => a.rooms },
     { header: 'Release', render: (a) => (a.releaseDate ? a.releaseDate.slice(0, 10) : '—') },
@@ -152,7 +152,7 @@ function AllotmentModal({ onClose }: { onClose: () => void }) {
       <div className="space-y-3">
         <Field label="Agency"><Select value={form.agencyId} onChange={(v) => setForm({ ...form, agencyId: v })} options={[{ value: '', label: 'Select agency…' }, ...active.map((a) => ({ value: a.id, label: a.legalName }))]} /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Resort ID"><Input value={form.resortId} onChange={(e) => setForm({ ...form, resortId: e.target.value })} placeholder="resort-goa" /></Field>
+          <Field label="Property ID"><Input value={form.resortId} onChange={(e) => setForm({ ...form, resortId: e.target.value })} placeholder="parakkat-munnar" /></Field>
           <Field label="Room type ID"><Input value={form.roomTypeId} onChange={(e) => setForm({ ...form, roomTypeId: e.target.value })} placeholder="goa-deluxe" /></Field>
         </div>
         <div className="grid grid-cols-3 gap-3">

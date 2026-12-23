@@ -2,14 +2,14 @@ import { useRef, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import { PiImagesDuotone, PiPlusBold } from 'react-icons/pi';
 import { Badge, Button, Modal } from '../../components/ui/kit';
+import { Photo } from '../../shared/Photo';
 import * as imagesApi from '../../api/catalogImages.api';
 import type { CatalogImage } from '../../api/catalogImages.api';
 import { resizePhoto } from '../../shared/resizePhoto';
 import { confirmDanger, showAlert, showToast } from '../../lib/alerts';
 
-const MAX_PHOTOS = 12; // matches the server's MAX_IMAGES
-
-function errorText(err: unknown): string {
+/** Also shows what the browser itself found wrong with a file. */
+export function uploadErrorText(err: unknown): string {
   const response = (err as { response?: { status?: number; data?: { message?: string } } }).response;
   // A 500 is an unexpected fault whose message is for developers (it is in the server log).
   const fromServer = response?.status === 500 ? undefined : response?.data?.message;
@@ -32,7 +32,6 @@ export function PhotosModal({
   const fileInput = useRef<HTMLInputElement>(null);
   const [status, setStatus] = useState<string | null>(null);
   const busy = status !== null;
-  const room = MAX_PHOTOS - images.length;
 
   const refresh = () =>
     Promise.all([
@@ -42,20 +41,18 @@ export function PhotosModal({
 
   async function addFiles(files: File[]) {
     const problems: string[] = [];
-    if (files.length > room) problems.push(`Only ${room} more photo${room === 1 ? '' : 's'} can be added, so the rest were skipped.`);
-    const chosen = files.slice(0, room);
-    for (const [i, file] of chosen.entries()) {
-      setStatus(chosen.length === 1 ? 'Uploading photo…' : `Uploading photo ${i + 1} of ${chosen.length}…`);
+    for (const [i, file] of files.entries()) {
+      setStatus(files.length === 1 ? 'Uploading photo…' : `Uploading photo ${i + 1} of ${files.length}…`);
       try {
         await imagesApi.uploadImage(await resizePhoto(file), target);
       } catch (err) {
-        problems.push(`${file.name}: ${errorText(err)}`);
+        problems.push(`${file.name}: ${uploadErrorText(err)}`);
       }
     }
     await refresh();
     setStatus(null);
     if (problems.length > 0) await showAlert('error', problems.join('\n'), 'Some photos were not added');
-    else await showToast('success', chosen.length === 1 ? 'Photo added' : `${chosen.length} photos added`);
+    else await showToast('success', files.length === 1 ? 'Photo added' : `${files.length} photos added`);
   }
 
   async function change(message: string, doneMessage: string, action: () => Promise<void>) {
@@ -66,7 +63,7 @@ export function PhotosModal({
       setStatus(null);
     } catch (err) {
       setStatus(null);
-      await showAlert('error', errorText(err));
+      await showAlert('error', uploadErrorText(err));
       return;
     }
     await showToast('success', doneMessage);
@@ -80,7 +77,7 @@ export function PhotosModal({
       footer={
         <>
           <Button onClick={onClose} disabled={busy}>Close</Button>
-          <Button variant="primary" disabled={busy || room <= 0} onClick={() => fileInput.current?.click()}>
+          <Button variant="primary" disabled={busy} onClick={() => fileInput.current?.click()}>
             <PiPlusBold aria-hidden className="h-3.5 w-3.5" />
             Add photos
           </Button>
@@ -96,12 +93,12 @@ export function PhotosModal({
         aria-label={`Choose photos of ${name}`}
         onChange={(e) => {
           const files = [...(e.target.files ?? [])];
-          e.target.value = ''; // so the same file can be chosen again
+          e.target.value = ''; // so the same file can be files again
           if (files.length > 0) void addFiles(files);
         }}
       />
       <p className="text-sm text-[var(--muted)]">
-        Shown to agencies and agents in this portal only. Nothing is sent to Hotsoft. Up to {MAX_PHOTOS} photos, JPG, PNG or WebP.
+        Shown to agencies and agents in this portal only. Nothing is sent to Hotsoft. Add as many photos as you like, JPG, PNG or WebP.
       </p>
       <div aria-live="polite">{status && <p className="mt-3 text-sm text-[var(--ink)]">{status}</p>}</div>
       {images.length === 0 ? (
@@ -114,7 +111,7 @@ export function PhotosModal({
           {images.map((image, i) => (
             <li key={image.id} className="overflow-hidden rounded-[18px] bg-[var(--inner)]">
               <div className="relative aspect-[3/2]">
-                <img loading="lazy" src={image.url} alt={`${name}, photo ${i + 1}`} className="h-full w-full object-cover" />
+                <Photo src={image.url} alt={`${name}, photo ${i + 1}`} sizes="(min-width: 640px) 360px, 90vw" className="h-full w-full object-cover" />
                 {i === 0 && <span className="absolute left-2.5 top-2.5"><Badge tone="green">Cover</Badge></span>}
               </div>
               <div className="flex flex-wrap justify-end gap-2 p-2.5">

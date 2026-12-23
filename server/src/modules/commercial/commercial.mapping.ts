@@ -47,8 +47,6 @@ export interface AgencyCreateData {
 export function mapApplicationToAgencyData(application: AgencyApplication): AgencyCreateData {
   const missing: string[] = [];
   if (!application.legalName) missing.push('legalName');
-  if (!application.gstin) missing.push('gstin');
-  if (!application.pan) missing.push('pan');
   const contactEmail = application.businessContactEmail ?? application.repEmail;
   const contactPhone = application.businessContactPhone ?? application.repMobile;
   if (!contactEmail) missing.push('contactEmail');
@@ -58,8 +56,9 @@ export function mapApplicationToAgencyData(application: AgencyApplication): Agen
   }
   return {
     legalName: application.legalName!,
-    gstin: application.gstin!,
-    pan: application.pan!,
+    // Optional at registration (Onboarding SOP §3): an agency without them is kept with blanks.
+    gstin: application.gstin ?? '',
+    pan: application.pan ?? '',
     contactEmail: contactEmail!,
     contactPhone: contactPhone!,
   };

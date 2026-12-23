@@ -47,7 +47,7 @@ export async function renderVoucherPdf(
       doc,
       [
         ['Booking reference', booking.correlationId.slice(0, 8).toUpperCase()],
-        ['Resort', booking.resortName],
+        ['Property', booking.resortName],
         ['Room type', booking.roomTypeName],
         ['Rate plan', booking.ratePlan],
       ],
@@ -120,7 +120,7 @@ export async function renderVoucherPdf(
     doc.x = 48;
     const times = getCheckInOutTimes();
     doc.fillColor(MUTED).fontSize(8).font('Helvetica').text(
-      `Standard check-in from ${times.checkIn}, check-out by ${times.checkOut}. Present this voucher and a valid photo ID at the resort front desk.`,
+      `Standard check-in from ${times.checkIn}, check-out by ${times.checkOut}. Present this voucher and a valid photo ID at the property front desk.`,
       48,
       doc.y,
       { width: 499 },

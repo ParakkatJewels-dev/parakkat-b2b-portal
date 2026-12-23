@@ -55,6 +55,15 @@ function pathOf(to: To): string {
   return new URL(to, 'http://local').pathname;
 }
 
+/** Gets pages ready before their button is pressed, as `<Link>` does by itself. */
+export function usePrefetch(paths: string[]) {
+  const router = useRouter();
+  const list = paths.join('\n');
+  useEffect(() => {
+    if (list) list.split('\n').forEach((path) => router.prefetch(path));
+  }, [router, list]);
+}
+
 export function useNavigate() {
   const router = useRouter();
   return useCallback(

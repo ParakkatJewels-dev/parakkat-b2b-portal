@@ -4,6 +4,7 @@ import type {
   AgencyDetail,
   ApplicationDetail,
   ApplicationListItem,
+  ChecklistItem,
   AuditLogEntry,
   CreateAgencyInput,
   ReportSummary,
@@ -61,12 +62,31 @@ export interface CommercialOverrides {
   markupPct?: number;
 }
 
+/** Onboarding SOP §5: the agreed terms beyond the tier. */
+export interface ContractTerms {
+  creditPeriodDays?: number | null;
+  cancellationTerms?: string | null;
+  relationshipManagerId?: string | null;
+  agreementVersion?: string | null;
+  contractValidUntil?: string | null;
+}
+
 export async function setCommercialConfig(
   id: string,
   tier: string,
   overrides?: CommercialOverrides,
+  contract?: ContractTerms,
 ): Promise<void> {
-  await httpClient.post(`/applications/${id}/commercial-config`, { tier, overrides });
+  await httpClient.post(`/applications/${id}/commercial-config`, { tier, overrides, contract });
+}
+
+export async function setChecklistItem(
+  id: string,
+  item: ChecklistItem,
+  done: boolean,
+  note?: string | null,
+): Promise<void> {
+  await httpClient.put(`/applications/${id}/review-checklist`, { item, done, note });
 }
 
 export async function sendAgreement(id: string): Promise<{ signingUrl: string }> {
@@ -133,8 +153,17 @@ export async function updateAgency(id: string, input: UpdateAgencyInput): Promis
   return res.data;
 }
 
-export async function updateAgencyCommercialConfig(agencyId: string, tier: string, markupPct?: number): Promise<void> {
-  await httpClient.post(`/agencies/${agencyId}/commercial-config`, { tier, ...(markupPct != null ? { markupPct } : {}) });
+export async function updateAgencyCommercialConfig(
+  agencyId: string,
+  tier: string,
+  markupPct?: number,
+  contract?: ContractTerms,
+): Promise<void> {
+  await httpClient.post(`/agencies/${agencyId}/commercial-config`, {
+    tier,
+    ...(markupPct != null ? { markupPct } : {}),
+    ...(contract ? { contract } : {}),
+  });
 }
 
 export async function listTiers(): Promise<Record<string, TierPreset>> {

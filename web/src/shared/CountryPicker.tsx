@@ -69,7 +69,9 @@ export function CountryPicker({
     setQuery('');
     setActive(Math.max(0, value ? LISTED.indexOf(value) : 0));
     const box = buttonRef.current?.getBoundingClientRect();
-    setOpensUp(!!box && window.innerHeight - box.bottom < LIST_HEIGHT && box.top > LIST_HEIGHT);
+    // The list always opens below; with too little room, scroll the page up first.
+    if (box && window.innerHeight - box.bottom < LIST_HEIGHT + 16) window.scrollBy({ top: LIST_HEIGHT + 16 - (window.innerHeight - box.bottom) });
+    setOpensUp(false);
     setOpen(true);
   }
 
@@ -123,7 +125,7 @@ export function CountryPicker({
 
       {open && (
         <div
-          className={`absolute left-0 z-30 overflow-hidden rounded-xl border border-[#cbd5e1] bg-[#fff] shadow-xl dark:border-[#475569] dark:bg-[#1e293b] ${opensUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${
+          className={`absolute left-0 z-30 overflow-hidden rounded-xl border border-[#cbd5e1] bg-[#fff] dark:border-[#475569] dark:bg-[#1e293b] ${opensUp ? 'bottom-full mb-1.5' : 'top-full mt-1.5'} ${
             show === 'dial' ? 'w-72 max-w-[calc(100vw-4rem)]' : 'w-full'
           }`}
         >

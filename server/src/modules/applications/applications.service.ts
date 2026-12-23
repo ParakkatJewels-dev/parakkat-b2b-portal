@@ -4,6 +4,7 @@ import { ApiError } from '../../utils/apiError';
 import { maskAadhaarRef, maskAccount, maskPan } from '../../utils/mask';
 import { containsText, pageSlice } from '../../utils/paging';
 import type { ListApplicationsQuery } from './applications.schema';
+import { possibleDuplicates } from '../onboarding/onboarding.service';
 
 /** Masks PII before an application is shown to admins/verifiers (§11). */
 function toAdminView(application: AgencyApplication) {
@@ -64,6 +65,10 @@ export async function getApplicationDetail(id: string) {
           id: true,
           status: true,
           activatedAt: true,
+          relationshipManagerId: true,
+          agreementVersion: true,
+          agreementAcceptedAt: true,
+          contractValidUntil: true,
           commercialConfigurations: { where: { isCurrent: true } },
         },
       },
@@ -73,5 +78,11 @@ export async function getApplicationDetail(id: string) {
     throw ApiError.notFound('Application not found');
   }
   const { verifications, documents, agency, ...base } = application;
-  return { ...toAdminView(base), verifications, documents, agency };
+  return {
+    ...toAdminView(base),
+    verifications,
+    documents,
+    agency,
+    duplicates: application.lifecycleState === 'DRAFT' ? [] : await possibleDuplicates(base),
+  };
 }

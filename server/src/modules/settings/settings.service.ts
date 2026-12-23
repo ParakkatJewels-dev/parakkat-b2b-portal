@@ -45,6 +45,9 @@ export interface SecuritySettings {
   enforceAgency: boolean; // require MFA for AGENCY principals
   enforceAgent: boolean; // require MFA for AGENT sub-users
 }
+export interface GoogleSheetSettings {
+  url: string; // the resort's rooms and reservations sheet; empty = none. Stored only: nothing reads the sheet yet
+}
 
 export interface AllSettings {
   company: CompanySettings;
@@ -52,6 +55,7 @@ export interface AllSettings {
   booking: BookingSettings;
   portal: PortalSettings;
   security: SecuritySettings;
+  googleSheet: GoogleSheetSettings;
 }
 
 export type SettingsGroup = keyof AllSettings;
@@ -95,6 +99,7 @@ const DEFAULTS: AllSettings = {
     enforceAgency: false,
     enforceAgent: false,
   },
+  googleSheet: { url: '' },
 };
 
 // In-process cache; a shallow copy of DEFAULTS until loadSettings() runs.
@@ -182,4 +187,5 @@ export const getCheckInOutTimes = (): { checkIn: string; checkOut: string } => (
   checkOut: cache.booking.checkOutTime,
 });
 export const getInvoiceNumberFormat = (): string => cache.financial.invoiceNumberFormat;
+export const getGoogleSheetUrl = (): string => cache.googleSheet.url;
 export const getMfaPolicy = (): SecuritySettings => cache.security;

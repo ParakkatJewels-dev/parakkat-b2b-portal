@@ -25,6 +25,15 @@ export const generalLimiter = rateLimit({
   skip,
 });
 
+/** Small copies of photos: a page shows dozens at once. Without rate headers, which would be kept in the CDN with the photo. */
+export const photosLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  limit: 600,
+  standardHeaders: false,
+  legacyHeaders: false,
+  skip,
+});
+
 /**
  * Stricter limit for public onboarding entry points (§11) — abuse protection
  * for anonymous draft creation. Keyed per IP.
@@ -59,5 +68,16 @@ export const accountLimiter = rateLimit({
   legacyHeaders: false,
   keyGenerator: (req) => req.user?.id ?? req.ip ?? 'anon',
   message: { message: 'Too many requests on this account, please slow down.' },
+  skip,
+});
+
+/** Every question to the AI assistant costs money. Keyed by user, so it must run AFTER `authenticate`. */
+export const assistantLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) => req.user?.id ?? req.ip ?? 'anon',
+  message: { message: 'That is a lot of questions. Please wait a few minutes.' },
   skip,
 });

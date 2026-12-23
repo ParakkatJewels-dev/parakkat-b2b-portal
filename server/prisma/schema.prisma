@@ -245,6 +245,7 @@ model User {
   supportTickets          SupportTicket[]           @relation("SupportTicketCreatedBy")
   supportMessages         SupportMessage[]          @relation("SupportMessageAuthor")
   agentCreditLimits       AgentCreditLimit[]        @relation("AgentCreditLimitAgent")
+  managedAgencies         Agency[]                  @relation("AgencyRelationshipManager")
   agentCreditLimitUpdates AgentCreditLimit[]        @relation("AgentCreditLimitUpdatedBy")
   catalogImages           CatalogImage[]
 
@@ -331,6 +332,12 @@ model Agency {
   // from the commercial-config step before it can transact; activatedAt != null
   // AND status == ACTIVE is the "operational" gate used by the booking layer.
   activatedAt   DateTime?
+  // Onboarding SOP §5: the named B2B account owner, and the agreed contract.
+  relationshipManagerId String?
+  relationshipManager   User?     @relation("AgencyRelationshipManager", fields: [relationshipManagerId], references: [id], onDelete: SetNull)
+  agreementVersion      String?
+  agreementAcceptedAt   DateTime?
+  contractValidUntil    DateTime?
   createdAt     DateTime           @default(now())
   updatedAt     DateTime           @updatedAt
 
@@ -411,6 +418,27 @@ model AgencyApplication {
   resumeTokenHash String?
   isIndependent   Boolean                   @default(false)
 
+  // Onboarding SOP §1: who the agency is and how to reach it.
+  tradeName         String?
+  // PROPRIETOR, PARTNERSHIP, COMPANY, FREELANCER or OTHER.
+  businessType      String?
+  whatsappNumber    String?
+  yearEstablished   Int?
+  website           String?
+  socialProfile     String?
+  googleProfile     String?
+  branches          String?
+  referralSource    String?
+  preferredLanguage String?
+  preferredChannel  String?
+  // When the applicant accepted the privacy notice, and whether they agreed to updates.
+  privacyAcceptedAt DateTime?
+  contactConsent    Boolean   @default(false)
+  // SOP §4: booking potential, as the applicant estimated it.
+  potential         Json?
+  // SOP §3: the reviewer's checklist, each item with who ticked it, when, and a note.
+  reviewChecklist   Json?
+
   lifecycleState ApplicationLifecycleState @default(DRAFT)
   submittedAt    DateTime?
   decidedAt      DateTime?
@@ -478,6 +506,9 @@ model CommercialConfiguration {
   creditLimit   Decimal     @db.Decimal(14, 2)
   paymentTerms  String
   markupPct     Decimal     @db.Decimal(5, 2)
+  // SOP §5: credit period, and the cancellation / refund / amendment terms the agency accepts.
+  creditPeriodDays  Int?
+  cancellationTerms String?
   effectiveFrom DateTime
   updatedById   String
   updatedBy     User        @relation("CommercialConfigUpdatedBy", fields: [updatedById], references: [id])

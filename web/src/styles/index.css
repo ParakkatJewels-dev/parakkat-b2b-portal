@@ -45,6 +45,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .animate-pulse,
   .animate-fade-up,
   .animate-fade-in,
   .animate-pop-in {
@@ -80,7 +81,7 @@
 /* The `dark` class is applied to <html> itself, so target `html.dark`
    (not `.dark html`, which can never match) to theme the root element. */
 html, body {
-  background-color: #f8fafc !important; /* Default light gray background in light mode */
+  background-color: #f8f8ff !important; /* ghost white in light mode */
   color: #0f172a;
   color-scheme: light; /* native scrollbars / date pickers / autofill */
 }
@@ -270,10 +271,10 @@ a, button, select, input {
    `.portal` and are unaffected.
    =========================================================================== */
 .portal {
-  --canvas: #ebeae6;
+  --canvas: #f8f8ff; /* ghost white */
   --surface: #ffffff;
-  --inner: #f4f3f0;
-  --line: #e4e2dc;
+  --inner: #eef0f7; /* cool light grey: fields and rows stand out on white */
+  --line: #dadeea;
   --ink: #151515;
   --muted: #57554f;
   --primary: #151515;
@@ -304,6 +305,12 @@ a, button, select, input {
 }
 
 /* Surfaces */
+/* Light theme: the ghost-white page is close to white, so white cards, the sidebar and
+   panels get a thin outline and a soft shadow to stay easy to see. */
+html:not(.dark) .portal :where(:not(input, select, textarea, label))[class*="bg-[var(--surface)]"],
+html:not(.dark) .portal :where(:not(input, select, textarea, label)).bg-white {
+  box-shadow: 0 0 0 1px #e3e6f0, 0 1px 3px rgba(30, 41, 80, 0.06), 0 4px 14px rgba(30, 41, 80, 0.04);
+}
 .portal .bg-white { background-color: var(--surface) !important; }
 .portal .bg-slate-50,
 .portal .bg-slate-100 { background-color: var(--inner) !important; }
@@ -394,7 +401,7 @@ a, button, select, input {
 
 /* Form fields: a clear 1px edge in both themes, darker/brighter on focus. Fields drawn inside
    their own pill (header search, inline filters) use !bg-transparent and are left borderless. */
-.portal { --field-border: #d3d1ca; --field-border-focus: #151515; }
+.portal { --field-border: #cdd2e0; --field-border-focus: #151515; }
 .dark .portal { --field-border: #4b4c54; --field-border-focus: #d9d9de; }
 .portal input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']):not([class*='!bg-transparent']),
 .portal select:not([class*='!bg-transparent']),
@@ -419,15 +426,25 @@ a, button, select, input {
 
 /* Tables: a real grid. Shaded header, a line under it, row lines and column dividers, so every
    column reads clearly in both themes. Applies to the shared DataTable and the hand-built tables. */
-.portal table { border-collapse: separate !important; border-spacing: 0; }
-.portal table thead th {
+/* The allocation chart (sheet-table) draws its own lines, as in Google Sheets. */
+.portal table:where(:not(.sheet-table)) { border-collapse: separate !important; border-spacing: 0; }
+.portal table:where(:not(.sheet-table)) thead th {
   background-color: var(--inner) !important;
   border-bottom: 1px solid var(--field-border) !important;
 }
-.portal table th:not(:last-child),
-.portal table td:not(:last-child) { border-right: 1px solid var(--line) !important; }
-.portal table tbody tr:not(:first-child) > td { border-top: 1px solid var(--line) !important; }
-.portal table tbody tr:first-child > td { border-top: 0 !important; }
+/* One text size for every table: clear bold column names, and easy-to-read rows. Smaller notes
+   inside a cell (an email under a name) keep their own size. */
+.portal table:where(:not(.sheet-table)) thead th {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  letter-spacing: 0.04em;
+  color: var(--ink) !important;
+}
+.portal table:where(:not(.sheet-table)) tbody td { font-size: 15px !important; line-height: 1.4; }
+.portal table:where(:not(.sheet-table)) th:not(:last-child),
+.portal table:where(:not(.sheet-table)) td:not(:last-child) { border-right: 1px solid var(--line) !important; }
+.portal table:where(:not(.sheet-table)) tbody tr:not(:first-child) > td { border-top: 1px solid var(--line) !important; }
+.portal table:where(:not(.sheet-table)) tbody tr:first-child > td { border-top: 0 !important; }
 /* The rates comparison on a property page: rows only, no column dividers or shaded header. */
 .portal table.rate-table.rate-table thead th { background-color: transparent !important; }
 .portal table.rate-table.rate-table th,
@@ -491,21 +508,45 @@ a, button, select, input {
 }
 .portal .markup-input.markup-input.markup-input::placeholder { color: var(--ink) !important; opacity: 0.6 !important; }
 
-/* Normal text is medium weight (set by PORTAL_FONT), so "normal" must not drop below it. */
-.portal .font-normal { font-weight: 500; }
-/* Headings and bold text use the font's real bold. */
-h1,
+/* Body text. The font itself is Tailwind's `sans`, which every element inherits, form fields included. */
+body {
+  font-size: 15px;
+  line-height: 22px;
+  font-weight: 400;
+}
+/* Main page headings. Questrial has no bold file, so the browser thickens it. */
+h1 {
+  font-size: 32px;
+  line-height: 40px;
+  font-weight: 600;
+  letter-spacing: -0.025em;
+}
+@media (min-width: 640px) {
+  h1 {
+    font-size: 38px;
+    line-height: 44px;
+  }
+}
 h2,
 h3 {
   font-weight: 700;
 }
-.portal h1,
 .portal h2,
 .portal h3,
 .portal .font-bold,
 .portal .font-extrabold {
   font-weight: 700;
 }
+
+/* Every button reads bold, like Create Agency. Low specificity, so a font-* class on a button still
+   wins; the side menu keeps its own weight. */
+:where(.portal button:not(aside *, nav *, [role="option"], [role="menuitem"])) {
+  font-weight: 700;
+}
+
+/* Big dashboard figures. The font has no bold file, so a thin outline makes them heavier than the
+   browser's own thickening. */
+.stat-value { -webkit-text-stroke: 0.5px currentColor; }
 
 /* Text inside pop-up windows is a step larger than on the page. */
 .modal-text .text-\[9px\],
@@ -523,7 +564,7 @@ body:not(.swal2-toast-shown) .portal.portal-alert.swal2-container.swal2-backdrop
 .portal.portal-alert .swal2-popup {
   background-color: var(--surface);
   color: var(--ink);
-  font-weight: 500;
+  font-weight: 400;
 }
 .portal.portal-alert .swal2-popup:not(.swal2-toast) { width: 34rem; padding: 2.25rem 2rem 2rem; border-radius: 0; }
 .portal.portal-alert .swal2-popup:not(.swal2-toast) .swal2-icon { margin: 0.25rem auto 0.5rem; font-size: 0.7rem; }
@@ -541,7 +582,141 @@ body:not(.swal2-toast-shown) .portal.portal-alert.swal2-container.swal2-backdrop
 .portal.portal-alert .swal2-input-label { margin: 1rem 0 0.375rem; justify-content: flex-start; font-size: 1rem; color: var(--ink); }
 .portal.portal-alert .swal2-textarea { margin: 0; width: 100%; height: 6rem; padding: 0.625rem 0.875rem; border-radius: 12px; font-size: 1rem; background-color: var(--inner); color: var(--ink); }
 .portal.portal-alert .swal2-validation-message { margin: 0.625rem 0 0; border-radius: 12px; font-size: 1rem; background-color: var(--inner); color: var(--ink); }
-.portal.portal-alert .swal2-toast { padding: 0.75rem 1rem; border-radius: 16px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.18); }
-.portal.portal-alert .swal2-toast .swal2-title { font-size: 1.0625rem; font-weight: 600; color: var(--ink); }
+/* A message that goes away by itself: the same large box as the other alerts, without the dark page behind it. */
+body.swal2-toast-shown .portal.portal-alert.swal2-container { width: 35.25rem; overflow: visible !important; } /* else the library cuts off the shadow */
+.portal.portal-alert .swal2-toast { grid-template-columns: 100%; padding: 2.5rem 2rem; border-radius: 0; box-shadow: 0 16px 48px rgba(0, 0, 0, 0.28); }
+.portal.portal-alert .swal2-toast > .swal2-icon,
+.portal.portal-alert .swal2-toast > .swal2-title { grid-column: 1; grid-row: auto; justify-self: center; }
+.portal.portal-alert .swal2-toast > .swal2-icon { margin: 0 0 1rem; font-size: 2rem; }
+.portal.portal-alert .swal2-toast > .swal2-title { margin: 0; font-size: 1.625rem; font-weight: 600; line-height: 1.3; text-align: center; overflow-wrap: anywhere; color: var(--ink); }
+.portal.portal-alert .swal2-toast > .swal2-close { position: absolute; grid-area: auto; align-self: start; top: 0.75rem; right: 0.75rem; width: 2.75rem; height: 2.75rem; }
 .portal.portal-alert .swal2-close { color: var(--muted); }
 .portal.portal-alert .swal2-timer-progress-bar { background-color: var(--muted); opacity: 0.4; }
+
+/* The filters for AC, view and pets in one box. The lines between the parts are the box's own colour showing through.
+   The ticks keep to one line and the view, in the middle, takes what is left. */
+.room-parts { container-type: inline-size; }
+.room-parts > div { display: grid; gap: 1px; overflow: hidden; border: 1px solid var(--field-border); border-radius: 16px; background: var(--field-border); }
+.room-parts > div > div { min-width: 0; background: var(--surface); }
+@container (min-width: 420px) {
+  .room-parts > div:has(> :nth-child(2)) { grid-template-columns: minmax(max-content, 1fr) minmax(0, 1fr); }
+  .room-parts > div > :nth-child(3) { grid-column: 1 / -1; }
+}
+@container (min-width: 640px) {
+  .room-parts > div:has(> :nth-child(3)) { grid-template-columns: minmax(max-content, 1fr) minmax(0, 1fr) minmax(max-content, 1fr); }
+  .room-parts > div > :nth-child(3) { grid-column: auto; }
+}
+
+/* The calendar of a stay (shared/StayDates.tsx). */
+.stay-calendar { inset: auto; box-shadow: 0 16px 48px rgb(0 0 0 / 0.2); }
+.stay-band { background: color-mix(in srgb, var(--accent-fill) 35%, var(--surface)); }
+
+/* Every dropdown in the project: a rounded list with roomy rows, a tick on the chosen one
+   and a turning arrow, instead of the browser's plain list. ChoiceBox (below) only changes
+   where its list opens. Browsers without styleable lists keep their own. */
+@supports (appearance: base-select) {
+  select,
+  select::picker(select) { appearance: base-select; }
+  select { display: inline-flex; align-items: center; gap: 8px; cursor: pointer; }
+  select::picker-icon {
+    content: '';
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin-left: auto;
+    background-color: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+    transition: rotate 0.15s;
+  }
+  select:open::picker-icon { rotate: 180deg; }
+  select::picker(select) {
+    min-width: anchor-size(width);
+    max-height: 360px;
+    margin: 6px 0;
+    padding: 8px;
+    border: 1px solid var(--field-border, #d4d8e3);
+    border-radius: 16px;
+    background: var(--surface, #ffffff);
+    color: var(--ink, #151515);
+    box-shadow: none;
+    /* Always below the box, never flipped above it. */
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: none;
+    scrollbar-width: thin;
+  }
+  select option {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 40px;
+    padding: 8px 12px;
+    border-radius: 10px;
+    background-color: transparent !important;
+    color: inherit !important;
+    font-size: 0.9375rem;
+    font-weight: 400;
+    line-height: 1.35;
+    white-space: normal;
+    cursor: pointer;
+  }
+  select option::checkmark {
+    content: '';
+    order: 2;
+    flex: none;
+    width: 18px;
+    height: 18px;
+    margin-left: auto;
+    background-color: currentColor;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+  select option:hover,
+  select option:focus-visible { background-color: var(--inner, #eef0f7) !important; outline: none; }
+  select option:checked { background-color: var(--accent-fill, #eef36b) !important; color: var(--on-accent, #151515) !important; font-weight: 700; }
+  select option:disabled { opacity: 0.5; cursor: default; }
+  select option:disabled:hover { background-color: transparent !important; }
+}
+
+/* The open list of a ChoiceBox: below its box, with space inside and around it.
+   Browsers without styleable lists keep their own. */
+@supports (appearance: base-select) {
+  .choice-select,
+  .choice-select::picker(select) { appearance: base-select; }
+  /* A long choice takes a second line, so the arrow stays in the box. */
+  select.choice-select { display: flex; align-items: center; gap: 8px; min-height: 0; white-space: normal; line-height: 1.35; }
+  .choice-select::picker-icon,
+  .choice-select option::checkmark { content: ''; flex: none; width: 20px; height: 20px; margin-left: auto; background-color: currentColor; }
+  .choice-select::picker-icon { mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat; transition: rotate 0.15s; }
+  .choice-select:open::picker-icon { rotate: 180deg; }
+  .choice-select::picker(select) {
+    /* As wide as the box, 6px below it. */
+    position-try-order: normal;
+    width: calc(anchor-size(width) + 34px);
+    max-height: 400px;
+    margin: 19px -17px 47px;
+    padding: 10px;
+    border: 1px solid var(--field-border);
+    border-radius: 18px;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: none;
+    position-area: block-end span-inline-end;
+    position-try-fallbacks: none;
+    scrollbar-width: thin;
+  }
+  .room-parts .choice-select::picker(select) { margin-bottom: 55px; } /* its label is further from it */
+  .choice-select optgroup { margin-top: 9px; padding-top: 12px; border-top: 1px solid var(--field-border); font-size: 0.875rem; color: var(--ink); }
+  .choice-select option { position: relative; display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 8px 12px; border-radius: 12px; font-size: 1rem; font-weight: 400; line-height: 1.35; white-space: normal; cursor: pointer; }
+  /* A line between every two entries, clear of their rounded backgrounds. */
+  .choice-select option + option,
+  .choice-select optgroup option { margin-top: 9px; }
+  .choice-select option + option::before,
+  .choice-select optgroup option::before { content: ''; position: absolute; inset: -5px 12px auto; height: 1px; background-color: var(--field-border); }
+  /* The number of rooms, then the tick, at the right. */
+  .choice-select option[data-note]::after { content: attr(data-note); order: 1; flex: none; margin-left: auto; font-size: 0.875rem; font-weight: 400; }
+  .choice-select option::checkmark { order: 2; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E") center / contain no-repeat; }
+  .choice-select option[data-note]::checkmark { margin-left: 0; }
+  .choice-select option:hover,
+  .choice-select option:focus-visible { background-color: var(--inner) !important; outline: none; }
+  .choice-select option:checked { background-color: var(--accent-fill) !important; color: var(--on-accent) !important; font-weight: 700; }
+  .choice-select option:checked:focus-visible { outline: 2px solid var(--ink); outline-offset: -2px; }
+}

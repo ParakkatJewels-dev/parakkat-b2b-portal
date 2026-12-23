@@ -140,13 +140,13 @@ export function renderNotification(payload: NotificationPayload): RenderedNotifi
     }
     case 'BOOKING_PENDING_CONFIRMATION': {
       const subject = `Booking received — confirming with ${payload.resortName}`;
-      const body = `We've received your booking for ${payload.resortName} and any payment is secured. We're completing the final confirmation with the resort's system and will confirm shortly — no action is needed.`;
+      const body = `We've received your booking for ${payload.resortName} and any payment is secured. We're completing the final confirmation with the property's system and will confirm shortly — no action is needed.`;
       const short = `Booking for ${payload.resortName} received — final confirmation in progress.`;
       return { subject, ...wrap(subject, body), sms: short, whatsapp: short };
     }
     case 'BOOKING_CONFIRMATION_FAILED': {
       const subject = `Action needed — booking at ${payload.resortName}`;
-      const body = `We were unable to confirm your booking at ${payload.resortName} with the resort's system after several attempts. Our team is resolving this and any amount paid will be refunded or re-booked. We'll be in touch shortly.`;
+      const body = `We were unable to confirm your booking at ${payload.resortName} with the property's system after several attempts. Our team is resolving this and any amount paid will be refunded or re-booked. We'll be in touch shortly.`;
       const short = `Couldn't confirm ${payload.resortName}. Our team is resolving it; any payment will be refunded/re-booked.`;
       return { subject, ...wrap(subject, body), sms: short, whatsapp: short };
     }

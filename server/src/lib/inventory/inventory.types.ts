@@ -44,6 +44,11 @@ export interface OccupancyConfig {
 export interface DailyRate {
   date: string; // YYYY-MM-DD
   rate: number; // CRS net rate for that night
+  /** Final agency price per commercial tier, when the source sets one (no markup is added to it). */
+  tierRates?: Record<string, number>;
+  /** The price per tier as typed in Pricing Management, before what agents and agencies pay on top.
+   *  A sales person's coupon code books at this price. */
+  typedTierRates?: Record<string, number>;
 }
 
 /** A rate plan offered for a room type, with per-date net rates over the queried range. */
@@ -91,14 +96,39 @@ export interface RoomSourceDetails {
   rates: SourceRate[];
 }
 
+/** What guests ask about a room. Each is absent when it is not known. */
+export interface RoomFacts {
+  /** Whether it has AC. */
+  ac?: boolean;
+  /** What is seen from it: "Valley view". */
+  view?: string;
+  /** Whether guests may bring a pet. */
+  pets?: boolean;
+}
+
+/** One physical room of a room type. */
+export interface RoomUnit extends RoomFacts {
+  /** The room number, written as everywhere else in the portal (roomKey). */
+  key: string;
+  /** The number as shown to people. */
+  code: string;
+  features: string[];
+  /** True for a room an admin added in this portal. */
+  added?: boolean;
+}
+
 export interface RoomTypeAvailability {
   roomTypeId: string;
   roomTypeName: string;
   /** Rooms available for the requested dates/occupancy. */
   availableCount: number;
   maxOccupancy: number;
+  /** Who fits, in words, when the source tells adults and small children apart: "2 adults + 1 child". */
+  guestsText?: string;
   /** Cheapest nightly net rate (kept for back-compat; = EP nightly where present). */
   baseRatePerNight: number;
+  /** Cheapest nightly agency price per commercial tier, when the source sets prices by tier. */
+  tierBaseRates?: Record<string, number>;
   // --- v4 CRS-sourced enrichment (optional; populated by search/getRoomTypeRates) ---
   occupancy?: OccupancyConfig;
   ratePlans?: RatePlan[];
@@ -106,6 +136,13 @@ export interface RoomTypeAvailability {
   dayUse?: DayUseOption;
   /** Raw source listing, where available. Never send this to agencies or agents. */
   sourceDetails?: RoomSourceDetails;
+  /** Rooms of this type that exist, and those the source lists one by one. For the admin view. */
+  totalRooms?: number;
+  units?: RoomUnit[];
+  /** Who the type is meant for, when the source groups its types. For the admin view. */
+  segment?: string;
+  /** True for a type an admin added in this portal. */
+  added?: boolean;
 }
 
 export interface AvailabilityQuery {
@@ -162,7 +199,43 @@ export interface CreateReservationResult {
   crsBookingRef: string;
 }
 
+/** Every price a source sets in advance, by season and day type. NET: for the admin view only. */
+export interface RateCard {
+  /** The date `onDate` is for, with its season and day type. */
+  date: string;
+  season: string;
+  weekend: boolean;
+  /** `dates` are the season's nights in `calendar`, as inclusive YYYY-MM-DD ranges. */
+  seasons: {
+    id: string;
+    name: string;
+    dates: [from: string, to: string][];
+    /** For a season an admin added: how its prices follow from another season. */
+    added?: { base: string; changePct: number };
+  }[];
+  /** A year in date order. */
+  calendar: { seasonId: string; from: string; to: string; note?: string }[];
+  rooms: {
+    roomTypeId: string;
+    roomTypeName: string;
+    segment?: string;
+    maxGuests: number;
+    maxAdults?: number;
+    guestsText?: string;
+    /** Price per tier for `date`; null when the room has none. */
+    onDate: Record<string, number> | null;
+    /** onDate with what agents and agencies pay on top (see rateChartInventory). */
+    onDateForAgencies?: Record<string, number> | null;
+    /** By season id. A season without a price is absent. */
+    prices: Record<string, { weekday: Record<string, number>; weekend: Record<string, number> }>;
+    /** Ids of the seasons whose prices an admin set by hand. */
+    changed: string[];
+  }[];
+}
+
 export interface InventoryClient {
+  /** True when `availableCount` is only how many rooms exist, so the free ones must be counted elsewhere. */
+  readonly countsExistingRooms?: boolean;
   /** Health probe used before allowing a commit (§10 — block, don't queue, on downtime). */
   healthCheck(): Promise<boolean>;
   listResorts(): Promise<Resort[]>;
@@ -176,6 +249,8 @@ export interface InventoryClient {
   /** v4 — dated ARI pull: rate plans + restrictions + occupancy for one room type.
    *  The portal prices bookings from this (markup on the CRS net rate). */
   getRoomTypeRates(query: RatesQuery): Promise<RoomTypeRates | null>;
+  /** All seasonal prices, for a source that has a fixed rate card. */
+  getRateCard?(resortId: string, date: string): Promise<RateCard | null>;
   createReservation(input: CreateReservationInput): Promise<CreateReservationResult>;
   cancelReservation(crsBookingRef: string): Promise<void>;
 }

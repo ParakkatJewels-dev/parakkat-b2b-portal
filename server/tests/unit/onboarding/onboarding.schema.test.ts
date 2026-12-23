@@ -88,6 +88,10 @@ describe('draftInputSchema (partial)', () => {
 describe('submitApplicationSchema (full)', () => {
   const complete = {
     legalName: 'Acme Travels Pvt Ltd',
+    tradeName: 'Acme Travels',
+    whatsappNumber: '9876543210',
+    businessType: 'COMPANY',
+    privacyAccepted: true,
     gstin: '27AABCU9603R1ZM',
     pan: 'AABCU9603R',
     addressLine1: '1 MG Road',
@@ -123,8 +127,34 @@ describe('submitApplicationSchema (full)', () => {
   });
 
   it('rejects a submission missing required fields', () => {
-    const { pan: _omit, ...missingPan } = complete;
+    const { businessType: _omit, ...missingType } = complete;
     void _omit;
-    expect(submitApplicationSchema.safeParse(missingPan).success).toBe(false);
+    expect(submitApplicationSchema.safeParse(missingType).success).toBe(false);
+    expect(submitApplicationSchema.safeParse({ ...complete, privacyAccepted: false }).success).toBe(false);
+  });
+
+  it('accepts the quick registration: no GSTIN, PAN, Aadhaar or bank details (Onboarding SOP §1-3)', () => {
+    const quick = {
+      legalName: 'Hill Trails',
+      tradeName: 'Hill Trails',
+      whatsappNumber: '9876543210',
+      businessType: 'PROPRIETOR',
+      repName: 'Anu Joseph',
+      repMobile: '9876543210',
+      businessContactEmail: 'anu@example.com',
+      addressLine1: 'Main Road',
+      city: 'Kochi',
+      state: 'Kerala',
+      postalCode: '682001',
+      country: 'India',
+      privacyAccepted: true,
+    };
+    expect(submitApplicationSchema.safeParse(quick).success).toBe(true);
+  });
+
+  it('takes the booking estimate and rejects unknown segments', () => {
+    const potential = { monthlyBookings: 12, segments: ['FAMILY', 'GROUPS'], marketType: 'DOMESTIC' };
+    expect(draftInputSchema.safeParse({ potential }).success).toBe(true);
+    expect(draftInputSchema.safeParse({ potential: { segments: ['SPACE'] } }).success).toBe(false);
   });
 });

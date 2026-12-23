@@ -1,7 +1,6 @@
 import { type ButtonHTMLAttributes, type ReactNode, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { Icons } from '../layout/icons';
-import { PORTAL_FONT } from '../../auth/AuthLayout';
 import { PAGE_SIZE, usePage } from '../../hooks/usePage';
 import { Pagination, type PaginationProps } from './Pagination';
 import { SkeletonRows } from './Skeleton';
@@ -22,7 +21,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-[28px] leading-tight text-[var(--ink)]">{title}</h1>
+        <h1 className="text-[var(--ink)]">{title}</h1>
         {subtitle && <p className="mt-1 text-sm text-[var(--muted)]">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
@@ -94,7 +93,7 @@ export function Button({
 }: ButtonHTMLAttributes<HTMLButtonElement> & { variant?: Variant }) {
   return (
     <button
-      className={`inline-flex h-9 items-center gap-1.5 rounded-full px-4 text-sm transition-colors disabled:opacity-50 ${VARIANT[variant]} ${className}`}
+      className={`inline-flex h-11 items-center gap-1.5 rounded-full px-5 text-sm font-bold transition-colors disabled:opacity-50 ${VARIANT[variant]} ${className}`}
       {...props}
     >
       {children}
@@ -199,13 +198,16 @@ export function Stat({
   className?: string;
 }) {
   return (
-    <div className={`flex flex-col justify-between rounded-[22px] bg-[var(--surface)] p-4 ${className}`}>
-      <div className="flex items-center gap-2 text-sm text-[var(--muted)]">
-        <span className={`h-1.5 w-1.5 rounded-full ${DOT[tone]}`} />
-        {label}
+    // Same sizes as the dashboard's figures, so every page's numbers look alike.
+    <div className={`flex min-h-[148px] min-w-0 flex-col justify-between rounded-[22px] bg-[var(--surface)] p-4 text-[var(--ink)] ${className}`}>
+      <div className="flex items-center gap-2 text-base font-semibold leading-snug">
+        <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[tone]}`} />
+        <span className="opacity-75">{label}</span>
       </div>
-      <div className="mt-6 break-words text-[24px] leading-none tabular-nums text-[var(--ink)] sm:text-[32px]">{value}</div>
-      {hint && <div className="mt-2 text-xs text-[var(--muted)]">{hint}</div>}
+      <div className="mt-5">
+        <div className="stat-value break-words text-[26px] font-bold leading-tight tabular-nums sm:text-[32px] 2xl:text-[38px]">{value}</div>
+        {hint && <div className="mt-1.5 text-sm text-[var(--muted)]">{hint}</div>}
+      </div>
     </div>
   );
 }
@@ -306,12 +308,15 @@ export function Modal({
   children,
   footer,
   wide,
+  closeOutside = true,
 }: {
   title: string;
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** Whether a click beside the window closes it. */
+  closeOutside?: boolean;
 }) {
   useEffect(() => {
     const h = (e: KeyboardEvent) => e.key === 'Escape' && onClose();
@@ -321,8 +326,8 @@ export function Modal({
 
   // Rendered into <body>, outside AppShell, so it carries the `portal` theme itself.
   return createPortal(
-    <div className="portal !bg-transparent fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4" style={PORTAL_FONT}>
-      <div className="absolute inset-0 bg-black/40" onClick={onClose} />
+    <div className="portal !bg-transparent fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4">
+      <div className="absolute inset-0 bg-black/40" onClick={closeOutside ? onClose : undefined} />
       <div className={`modal-text relative my-auto w-full rounded-[24px] bg-[var(--surface)] shadow-2xl animate-pop-in ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
         <div className="flex items-center justify-between px-5 pb-2 pt-5">
           <h3 className="text-[22px] leading-tight text-[var(--ink)]">{title}</h3>
@@ -362,12 +367,16 @@ export function Input(props: React.InputHTMLAttributes<HTMLInputElement>) {
   );
 }
 
-export function Toggle({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
+export function Toggle({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label?: string; disabled?: boolean }) {
   return (
     <button
       type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
       onClick={() => onChange(!checked)}
-      className={`relative h-6 w-11 rounded-full transition-colors ${checked ? 'bg-[var(--primary)]' : 'bg-[var(--line)]'}`}
+      className={`relative h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${checked ? 'bg-[var(--primary)]' : 'bg-[var(--line)]'}`}
     >
       <span
         className={`absolute top-0.5 h-5 w-5 rounded-full bg-[var(--surface)] shadow-sm transition-transform ${

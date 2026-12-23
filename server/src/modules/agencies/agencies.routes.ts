@@ -7,6 +7,7 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import * as agenciesController from './agencies.controller';
 import { gstinSchema, mobileSchema, panSchema } from '../onboarding/onboarding.schema';
 import { pageQueryShape, searchQuery } from '../../utils/paging';
+import { contractSchema } from '../commercial/contract.schema';
 
 import { uploadAgencyDocs } from '../../middleware/upload';
 
@@ -228,6 +229,7 @@ agenciesRouter.post(
     body: z.object({
       tier: z.string().min(1),
       markupPct: z.number().min(0).max(100).optional(), // per-agency override
+      contract: contractSchema.optional(),
     }),
   }),
   asyncHandler(agenciesController.updateCommercialConfig),

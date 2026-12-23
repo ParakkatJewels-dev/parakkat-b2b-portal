@@ -4,6 +4,7 @@ import { useNavigate, useParams } from '../lib/router';
 import { AppShell } from '../components/layout/AppShell';
 import { Skeleton, SkeletonForm, SkeletonStats } from '../components/ui/Skeleton';
 import * as adminApi from '../api/admin.api';
+import * as usersApi from '../api/users.api';
 import type { AgencyDetail, UpdateAgencyInput } from '../types/admin';
 import { formatPaymentTerms } from '../shared/format';
 import { AlertMessage } from '../components/ui/AlertMessage';
@@ -71,7 +72,7 @@ export function AgencyDetailPage() {
     <AppShell title="Agency Detail">
       <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex flex-wrap items-center gap-2.5">
-          <h1 className="text-2xl font-extrabold text-slate-900 dark:text-white tracking-tight">{agency.legalName}</h1>
+          <h1 className="text-slate-900 dark:text-white">{agency.legalName}</h1>
           <StatusBadge status={agency.status} />
           {agency.isIndependent && (
             <span className="rounded-lg bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
@@ -117,9 +118,30 @@ export function AgencyDetailPage() {
         <StatCard label="Outstanding" value={money(agency.stats.outstanding)} accent="amber" />
       </div>
 
+      {/* Onboarding SOP §8: activity, for tier reviews and spotting inactive partners */}
+      {agency.monitoring && (
+        <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <StatCard label="Room nights" value={agency.monitoring.roomNights.toLocaleString('en-IN')} />
+          <StatCard label="Net revenue" value={money(agency.monitoring.netRevenue)} />
+          <StatCard label="Average daily rate" value={money(agency.monitoring.averageDailyRate)} />
+          <StatCard
+            label="Cancellations"
+            value={`${agency.monitoring.cancellationPct}%`}
+            accent={agency.monitoring.cancellationPct >= 20 ? 'amber' : undefined}
+          />
+          <StatCard label="Bookings, last 90 days" value={String(agency.monitoring.bookingsLast90Days)} />
+          <StatCard
+            label="Last booking"
+            value={agency.monitoring.lastBookingAt ? new Date(agency.monitoring.lastBookingAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : 'None yet'}
+            accent={inactive(agency.monitoring.lastBookingAt) ? 'amber' : undefined}
+          />
+        </div>
+      )}
+
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <ProfileSection agency={agency} onError={setError} onSaved={invalidate} />
         <CommercialSection agency={agency} onError={setError} onSaved={invalidate} />
+        <PartnershipSection agency={agency} onError={setError} onSaved={invalidate} />
         <UsersSection agency={agency} />
         <DocumentsSection agency={agency} />
       </div>
@@ -158,11 +180,119 @@ export function AgencyDetailPage() {
   );
 }
 
+/** No booking in 90 days: worth a call (Onboarding SOP §8). */
+function inactive(lastBookingAt: string | null): boolean {
+  return !lastBookingAt || Date.now() - new Date(lastBookingAt).getTime() > 90 * 24 * 60 * 60 * 1000;
+}
+
+/** Onboarding SOP §5: the relationship manager and the agreed contract. */
+function PartnershipSection({
+  agency,
+  onError,
+  onSaved,
+}: {
+  agency: AgencyDetail;
+  onError: (m: string | null) => void;
+  onSaved: () => void;
+}) {
+  const config = agency.commercialConfigurations?.[0];
+  const { data: staff } = useQuery({
+    queryKey: ['users', 'staff-for-manager'],
+    queryFn: () => usersApi.listUsers({ page: 1, role: 'ADMIN', status: 'ACTIVE' }),
+    retry: false,
+  });
+  const [manager, setManager] = useState(agency.relationshipManagerId ?? '');
+  const [version, setVersion] = useState(agency.agreementVersion ?? '');
+  const [validUntil, setValidUntil] = useState(agency.contractValidUntil?.slice(0, 10) ?? '');
+  const [creditPeriod, setCreditPeriod] = useState(config?.creditPeriodDays != null ? String(config.creditPeriodDays) : '');
+  const [cancellation, setCancellation] = useState(config?.cancellationTerms ?? '');
+  const credit = config?.paymentMode === 'CREDIT';
+  const expired = !!agency.contractValidUntil && new Date(agency.contractValidUntil).getTime() < Date.now();
+
+  const mutation = useMutation({
+    mutationFn: () =>
+      adminApi.updateAgencyCommercialConfig(agency.id, config?.tier ?? 'C', config ? Number(config.markupPct) : undefined, {
+        relationshipManagerId: manager || null,
+        agreementVersion: version.trim() || null,
+        contractValidUntil: validUntil || null,
+        creditPeriodDays: credit && creditPeriod ? Number(creditPeriod) : null,
+        cancellationTerms: cancellation.trim() || null,
+      }),
+    onSuccess: onSaved,
+    onError: (e) => onError(extractError(e)),
+  });
+
+  const field = 'w-full rounded-lg border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none';
+  return (
+    <Card title="Partnership">
+      <div className="mb-4">
+        <Row label="Relationship manager" value={agency.relationshipManager ? agency.relationshipManager.name || agency.relationshipManager.email : 'Not assigned'} />
+        <Row label="Agreement version" value={agency.agreementVersion} />
+        <Row label="Accepted on" value={agency.agreementAcceptedAt ? new Date(agency.agreementAcceptedAt).toLocaleDateString('en-IN') : null} />
+        <Row
+          label="Valid until"
+          value={agency.contractValidUntil ? (
+            <span className={expired ? 'text-amber-600 dark:text-amber-400' : ''}>
+              {new Date(agency.contractValidUntil).toLocaleDateString('en-IN')}{expired ? ' · expired, renew' : ''}
+            </span>
+          ) : null}
+        />
+        {credit && <Row label="Credit period" value={config?.creditPeriodDays != null ? `${config.creditPeriodDays} days` : null} />}
+        <Row label="Cancellation terms" value={config?.cancellationTerms} />
+      </div>
+      <div className="grid gap-3 border-t border-slate-100 pt-3 dark:border-slate-800/40 sm:grid-cols-2">
+        <label className="space-y-1.5 text-sm">
+          <span className="font-semibold text-slate-700 dark:text-slate-300">Relationship manager</span>
+          <select value={manager} onChange={(e) => setManager(e.target.value)} className={field}>
+            <option value="">Not assigned</option>
+            {(staff?.items ?? []).map((u) => (
+              <option key={u.id} value={u.id}>{u.name || u.email}</option>
+            ))}
+            {agency.relationshipManager && !(staff?.items ?? []).some((u) => u.id === agency.relationshipManager!.id) && (
+              <option value={agency.relationshipManager.id}>{agency.relationshipManager.name || agency.relationshipManager.email}</option>
+            )}
+          </select>
+        </label>
+        <label className="space-y-1.5 text-sm">
+          <span className="font-semibold text-slate-700 dark:text-slate-300">Agreement version</span>
+          <input value={version} maxLength={50} onChange={(e) => setVersion(e.target.value)} placeholder="e.g. v1.0" className={field} />
+        </label>
+        <label className="space-y-1.5 text-sm">
+          <span className="font-semibold text-slate-700 dark:text-slate-300">Valid until</span>
+          <input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} className={field} />
+        </label>
+        {credit && (
+          <label className="space-y-1.5 text-sm">
+            <span className="font-semibold text-slate-700 dark:text-slate-300">Credit period (days)</span>
+            <input inputMode="numeric" value={creditPeriod} onChange={(e) => setCreditPeriod(e.target.value.replace(/\D/g, '').slice(0, 3))} className={field} />
+          </label>
+        )}
+        <label className="space-y-1.5 text-sm sm:col-span-2">
+          <span className="font-semibold text-slate-700 dark:text-slate-300">Cancellation, refund and amendment terms</span>
+          <textarea rows={3} maxLength={2000} value={cancellation} onChange={(e) => setCancellation(e.target.value)} className={field} />
+        </label>
+      </div>
+      <div className="mt-3 flex justify-end">
+        <button
+          disabled={mutation.isPending}
+          onClick={() => {
+            onError(null);
+            mutation.mutate();
+          }}
+          className="rounded-lg bg-blue-600 px-4 py-2 text-sm font-bold text-white hover:bg-blue-700 disabled:opacity-50"
+        >
+          {mutation.isPending ? 'Saving…' : 'Save'}
+        </button>
+      </div>
+    </Card>
+  );
+}
+
 function StatCard({ label, value, accent }: { label: string; value: string; accent?: 'amber' }) {
   return (
-    <div className="rounded-xl border border-slate-200/50 bg-white/70 dark:border-slate-800/30 dark:bg-slate-900/40 p-4 shadow-xs">
-      <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-505">{label}</p>
-      <p className={`mt-1.5 text-lg font-extrabold tracking-tight ${accent === 'amber' ? 'text-amber-600 dark:text-amber-400' : 'text-slate-900 dark:text-white'}`}>{value}</p>
+    <div className="flex min-h-[148px] min-w-0 flex-col justify-between rounded-[22px] bg-[var(--surface)] p-4 text-[var(--ink)]">
+      <p className="text-base font-semibold leading-snug opacity-75">{label}</p>
+      <p className={`stat-value mt-5 break-words text-[26px] font-bold leading-tight tabular-nums sm:text-[32px] 2xl:text-[38px] ${accent === 'amber' ? 'text-amber-600 dark:text-amber-400' : ''}`}>{value}</p>
     </div>
   );
 }

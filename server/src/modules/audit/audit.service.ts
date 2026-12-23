@@ -4,6 +4,8 @@ import { getCorrelationId } from '../../lib/correlationContext';
 import { logger } from '../../lib/logger';
 
 export interface RecordAuditLogInput {
+  /** Given only when a second row for the same action must be refused. */
+  id?: string;
   entityType: string;
   entityId: string;
   event: string;
@@ -26,6 +28,7 @@ export async function recordAuditLog(
 ): Promise<void> {
   await tx.auditLog.create({
     data: {
+      id: input.id,
       entityType: input.entityType,
       entityId: input.entityId,
       event: input.event,

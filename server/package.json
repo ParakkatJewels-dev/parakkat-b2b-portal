@@ -27,6 +27,7 @@
     "auth:set-password": "tsx scripts/set-password.ts"
   },
   "dependencies": {
+    "@anthropic-ai/sdk": "^1.23.0",
     "@aws-sdk/client-s3": "^3.687.0",
     "@aws-sdk/s3-request-presigner": "^3.687.0",
     "@prisma/client": "^5.21.1",
@@ -46,6 +47,7 @@
     "pdfkit": "^0.19.1",
     "qrcode": "^1.5.4",
     "resend": "^4.0.1",
+    "sharp": "^0.35.6",
     "swagger-jsdoc": "^6.2.8",
     "swagger-ui-express": "^5.0.1",
     "winston": "^3.15.0",

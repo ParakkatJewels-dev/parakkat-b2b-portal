@@ -1,12 +1,14 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { AppShell } from '../../components/layout/AppShell';
-import { Badge, DataTable, Field, Input, PageHeader, Select, Tabs, inr, type Column } from '../../components/ui/kit';
+import { Badge, Button, DataTable, Field, Input, PageHeader, Select, inr, type Column } from '../../components/ui/kit';
+import { Loading } from '../../components/ui/PageSkeletons';
+import { SkeletonTable } from '../../components/ui/Skeleton';
 import * as pricingApi from '../../api/pricing.api';
 import type { AxisRatesRoom, RatePlan } from '../../api/pricing.api';
-import * as adminApi from '../../api/admin.api';
-import type { TierPreset } from '../../types/admin';
 import { Link } from '../../lib/router';
+import { RateCardTable } from './RateCardTable';
+import { ChoiceBox } from '../../shared/StaySearch';
 
 const PLANS: RatePlan[] = ['EP', 'CP', 'MAP', 'AP'];
 const ymd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -17,8 +19,50 @@ function addDays(base: string, n: number): string {
   return ymd(d);
 }
 
+/** The full rate card when the source has one; otherwise the rates for chosen dates. */
 export function PricingPage() {
-  const [tab, setTab] = useState('rates');
+  const [resortId, setResortId] = useState<string | undefined>(undefined);
+  const [date, setDate] = useState(todayStr());
+  const { data, isLoading, isError, refetch } = useQuery({
+    queryKey: ['rate-card', resortId, date],
+    queryFn: () => pricingApi.getRateCard({ resortId, date }),
+    enabled: !!date,
+    placeholderData: keepPreviousData,
+  });
+  if (data && !data.rateCard) return <DatedRates />;
+
+  return (
+    <AppShell>
+      <PageHeader title="Pricing" subtitle="Agency prices for one night, with GST, for every season and tier. Weekend means Friday and Saturday nights." />
+      <div className="mb-3 flex flex-wrap items-stretch gap-3 rounded-2xl bg-[var(--surface)] p-4">
+        <div className="w-full font-bold sm:w-80">
+          <ChoiceBox label="Property" value={data?.resortId ?? ''} onChange={setResortId}>
+            {!data && <option value="">Loading...</option>}
+            {(data?.resorts ?? []).map((r) => <option key={r.id} value={r.id}>{r.name}</option>)}
+          </ChoiceBox>
+        </div>
+        <label className="block w-full cursor-pointer rounded-2xl border border-[var(--field-border)] bg-[var(--surface)] px-4 py-3 transition-colors hover:border-[var(--ink)] focus-within:border-[var(--ink)] focus-within:ring-1 focus-within:ring-[var(--ink)] sm:w-60">
+          <span className="block text-sm font-bold text-[var(--ink)]">Show rates for</span>
+          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className="mt-1 w-full border-0 !bg-transparent p-0 text-lg font-bold text-[var(--ink)] outline-none" />
+        </label>
+        {date !== todayStr() && <Button className="min-h-11 self-center" onClick={() => setDate(todayStr())}>Today</Button>}
+      </div>
+      {isError ? (
+        <p role="alert" className="rounded-2xl bg-[var(--surface)] p-6 text-center text-sm text-[var(--ink)]">
+          Rates could not be loaded. <button type="button" onClick={() => refetch()} className="underline underline-offset-2">Try again</button>
+        </p>
+      ) : isLoading ? (
+        <Loading label="Loading prices"><SkeletonTable rows={8} cols={6} /></Loading>
+      ) : data?.rateCard ? (
+        <RateCardTable card={data.rateCard} isToday={data.rateCard.date === todayStr()} />
+      ) : (
+        <p className="rounded-2xl bg-[var(--surface)] p-10 text-center text-sm text-[var(--muted)]">Choose a date.</p>
+      )}
+    </AppShell>
+  );
+}
+
+function DatedRates() {
   const [resortId, setResortId] = useState<string | undefined>(undefined);
   const [checkIn, setCheckIn] = useState(todayStr());
   const [checkOut, setCheckOut] = useState(addDays(todayStr(), 2));
@@ -28,7 +72,6 @@ export function PricingPage() {
     queryFn: () => pricingApi.getAxisRates({ resortId, checkIn, checkOut }),
     enabled: checkOut > checkIn,
   });
-  const { data: tiers } = useQuery({ queryKey: ['tiers'], queryFn: adminApi.listTiers });
 
   const resorts = data?.resorts ?? [];
   const rooms = data?.rooms ?? [];
@@ -82,63 +125,31 @@ export function PricingPage() {
     },
   ];
 
-  const tierRows = tiers ? Object.entries(tiers).map(([tier, p]) => ({ tier, ...(p as TierPreset) })) : [];
-  const markupCols: Column<{ tier: string } & TierPreset>[] = [
-    { header: 'Tier', className: 'font-medium text-slate-800', render: (m) => m.tier },
-    { header: 'Markup', align: 'right', className: 'font-medium text-slate-800', render: (m) => `${m.markupPct}%` },
-    { header: 'Payment mode', render: (m) => <Badge tone={m.paymentMode === 'CREDIT' ? 'green' : 'slate'}>{m.paymentMode}</Badge> },
-    { header: 'Credit limit', align: 'right', render: (m) => inr(Number(m.creditLimit)) },
-    { header: 'Payment terms', render: (m) => m.paymentTerms },
-  ];
-
   return (
     <AppShell>
       <PageHeader
-        title="Pricing (CRS)"
+        title="Pricing"
         subtitle="Rate plans, occupancy and restrictions are sourced from CRS. Rates shown are NET (pre-markup); the portal applies each agency's markup at booking."
       />
-      <Tabs
-        tabs={[
-          { key: 'rates', label: 'Rates & Availability', count: rooms.length },
-          { key: 'markups', label: 'Tier Markups', count: tierRows.length },
-        ]}
-        active={tab}
-        onChange={setTab}
-      />
-
-      {tab === 'rates' && (
-        <>
-          <div className="mb-3 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
-            <Field label="Resort">
-              <Select value={effResort} onChange={(v) => setResortId(v)} options={resorts.map((r) => ({ value: r.id, label: r.name }))} />
-            </Field>
-            <Field label="Check-in"><Input type="date" min={todayStr()} value={checkIn} onChange={(e) => setCheckIn(e.target.value)} /></Field>
-            <Field label="Check-out"><Input type="date" min={addDays(checkIn, 1)} value={checkOut} onChange={(e) => setCheckOut(e.target.value)} /></Field>
-            {nights > 0 && <span className="pb-2 text-xs text-slate-400">{nights} night{nights === 1 ? '' : 's'}</span>}
-          </div>
-          {isError ? (
-            <p role="alert" className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
-              Rates and availability could not be loaded from the property system. Please try again shortly.
-            </p>
-          ) : (
-            <DataTable columns={cols} rows={rooms} rowKey={(r) => r.roomTypeId} empty="No rooms for this resort / date range." loading={isLoading} />
-          )}
-          <p className="mt-3 text-xs text-slate-400">
-            Read-only. Rate plans, per-date rates and restrictions (min-stay, CTA/CTD, stop-sell) come from CRS and cannot be edited here.
-          </p>
-        </>
+      <div className="mb-3 flex flex-wrap items-end gap-3 rounded-xl border border-slate-200 bg-white p-4">
+        <Field label="Property">
+          <Select value={effResort} onChange={(v) => setResortId(v)} options={resorts.map((r) => ({ value: r.id, label: r.name }))} />
+        </Field>
+        <Field label="Check-in"><Input type="date" min={todayStr()} value={checkIn} onChange={(e) => setCheckIn(e.target.value)} /></Field>
+        <Field label="Check-out"><Input type="date" min={addDays(checkIn, 1)} value={checkOut} onChange={(e) => setCheckOut(e.target.value)} /></Field>
+        {nights > 0 && <span className="pb-2 text-xs text-slate-400">{nights} night{nights === 1 ? '' : 's'}</span>}
+      </div>
+      {isError ? (
+        <p role="alert" className="rounded-xl border border-slate-200 bg-white p-6 text-center text-sm text-slate-500">
+          Rates and availability could not be loaded from the property system. Please try again shortly.
+        </p>
+      ) : (
+        <DataTable columns={cols} rows={rooms} rowKey={(r) => r.roomTypeId} empty="No rooms for this property / date range." loading={isLoading} />
       )}
-
-      {tab === 'markups' && (
-        <>
-          <DataTable columns={markupCols} rows={tierRows} rowKey={(m) => m.tier} empty="No tiers configured." />
-          <p className="mt-3 text-xs text-slate-400">
-            Tier defaults are the portal markup applied to CRS net rates. Set a per-agency override (“personal bias”) on the{' '}
-            <Link to="/admin/agencies" className="text-blue-600 hover:underline">agency</Link> detail page. Edit tier defaults in{' '}
-            <Link to="/admin/settings" className="text-blue-600 hover:underline">Settings</Link>.
-          </p>
-        </>
-      )}
+      <p className="mt-3 text-xs text-slate-400">
+        Read-only. Rate plans, per-date rates and restrictions (min-stay, CTA/CTD, stop-sell) come from CRS and cannot be edited here.
+        Tier markups are in <Link to="/admin/settings" className="text-blue-600 hover:underline">System Settings</Link>, under Agency Tiers.
+      </p>
     </AppShell>
   );
 }

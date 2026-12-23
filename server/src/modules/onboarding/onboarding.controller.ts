@@ -5,9 +5,11 @@ import { checkOnboardingAnomaly } from './anomaly';
 
 /** Applicant-facing view of their own draft — strips the resume token hash. */
 function toApplicantView(application: AgencyApplication) {
-  const { resumeTokenHash: _omit, ...rest } = application;
+  // The reviewer's checklist is internal; the privacy tick goes back as the yes/no the form sends.
+  const { resumeTokenHash: _omit, reviewChecklist: _review, privacyAcceptedAt, ...rest } = application;
   void _omit;
-  return rest;
+  void _review;
+  return { ...rest, privacyAccepted: !!privacyAcceptedAt };
 }
 
 export async function createDraft(req: Request, res: Response): Promise<void> {

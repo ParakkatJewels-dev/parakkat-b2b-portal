@@ -1,4 +1,4 @@
-import type { LifecycleState } from './onboarding';
+import type { LifecycleState, Potential } from './onboarding';
 
 export interface ApplicationListItem {
   id: string;
@@ -33,13 +33,37 @@ export interface CommercialConfig {
   creditLimit: string;
   paymentTerms: string;
   markupPct: string;
+  creditPeriodDays?: number | null;
+  cancellationTerms?: string | null;
 }
 
 export interface AgencySummary {
   id: string;
   status: 'ACTIVE' | 'SUSPENDED';
   activatedAt: string | null;
+  relationshipManagerId?: string | null;
+  agreementVersion?: string | null;
+  agreementAcceptedAt?: string | null;
+  contractValidUntil?: string | null;
   commercialConfigurations: CommercialConfig[];
+}
+
+export type ChecklistItem = 'CONTACT_VERIFIED' | 'DOCUMENTS_MATCH' | 'DUPLICATE_CHECKED' | 'GENUINE_BUSINESS';
+
+export interface ChecklistEntry {
+  done: boolean;
+  note: string | null;
+  byId: string;
+  byName: string | null;
+  at: string;
+}
+
+export interface PossibleDuplicate {
+  id: string;
+  legalName: string | null;
+  lifecycleState: LifecycleState;
+  submittedAt: string | null;
+  matchedOn: string[];
 }
 
 export interface ApplicationDetail {
@@ -52,6 +76,8 @@ export interface ApplicationDetail {
   repEmail: string | null;
   repMobile: string | null;
   bankAccount: string | null;
+  ifsc?: string | null;
+  accountHolder?: string | null;
   lifecycleState: LifecycleState;
   submittedAt: string | null;
   decision: string | null;
@@ -59,6 +85,32 @@ export interface ApplicationDetail {
   verifications: VerificationRecord[];
   documents: DocumentRecord[];
   agency: AgencySummary | null;
+  // Onboarding SOP §1, §3, §4
+  tradeName?: string | null;
+  businessType?: string | null;
+  repDesignation?: string | null;
+  whatsappNumber?: string | null;
+  businessContactEmail?: string | null;
+  businessContactPhone?: string | null;
+  addressLine1?: string | null;
+  addressLine2?: string | null;
+  city?: string | null;
+  state?: string | null;
+  postalCode?: string | null;
+  country?: string | null;
+  yearEstablished?: number | null;
+  website?: string | null;
+  socialProfile?: string | null;
+  googleProfile?: string | null;
+  branches?: string | null;
+  referralSource?: string | null;
+  preferredLanguage?: string | null;
+  preferredChannel?: string | null;
+  privacyAcceptedAt?: string | null;
+  contactConsent?: boolean;
+  potential?: Potential | null;
+  reviewChecklist?: Partial<Record<ChecklistItem, ChecklistEntry>> | null;
+  duplicates?: PossibleDuplicate[];
 }
 
 export interface TierPreset {
@@ -127,6 +179,24 @@ export interface AgencyDetail extends Agency {
   users: AgencyUser[];
   documents: AgencyDocument[];
   stats: AgencyStats;
+  /** Onboarding SOP §8: how the agency is doing. */
+  monitoring?: AgencyMonitoring;
+  relationshipManagerId?: string | null;
+  relationshipManager?: { id: string; name: string | null; email: string } | null;
+  agreementVersion?: string | null;
+  agreementAcceptedAt?: string | null;
+  contractValidUntil?: string | null;
+}
+
+export interface AgencyMonitoring {
+  bookings: number;
+  confirmedBookings: number;
+  roomNights: number;
+  netRevenue: number;
+  averageDailyRate: number;
+  cancellationPct: number;
+  bookingsLast90Days: number;
+  lastBookingAt: string | null;
 }
 
 export interface UpdateAgencyInput {

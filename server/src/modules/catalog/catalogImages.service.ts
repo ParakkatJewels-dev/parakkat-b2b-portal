@@ -13,7 +13,6 @@ import { recordAuditLogSafe } from '../audit/audit.service';
  * storage and database, keyed by the inventory source's codes, and nothing is ever sent to the source.
  */
 
-export const MAX_IMAGES = 12;
 const URL_EXPIRY_SECONDS = 2 * 60 * 60;
 // Reusing a link for an hour keeps its URL stable, so browsers can cache the photo.
 const signedUrls = new TtlCache<string>(60 * 60 * 1000);
@@ -42,7 +41,7 @@ export function detectImageType(buffer: Buffer): { contentType: string; extensio
   return null;
 }
 
-async function signUrls(keys: string[]): Promise<Map<string, string>> {
+export async function signUrls(keys: string[]): Promise<Map<string, string>> {
   const urls = new Map<string, string>();
   const missing: string[] = [];
   for (const key of keys) {
@@ -99,10 +98,8 @@ export async function addImage(
 
   const existing = await prisma.catalogImage.aggregate({
     where: { resortId: input.resortId, roomTypeId },
-    _count: true,
     _max: { position: true },
   });
-  if (existing._count >= MAX_IMAGES) throw ApiError.conflict(`Up to ${MAX_IMAGES} photos are allowed. Delete one first.`);
 
   const storage = getStorage();
   const storageKey = `catalog/${crypto.randomUUID()}.${type.extension}`;
@@ -166,8 +163,8 @@ async function findImage(id: string) {
   return image;
 }
 
-async function removeFile(storageKey: string): Promise<void> {
+export async function removeFile(storageKey: string): Promise<void> {
   await getStorage()
     .delete(storageKey)
-    .catch((err) => logger.error('[catalog] photo file not removed from storage', { storageKey, error: String(err) }));
+    .catch((err) => logger.error('[catalog] file not removed from storage', { storageKey, error: String(err) }));
 }

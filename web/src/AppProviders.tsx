@@ -12,7 +12,7 @@ import { preloadAlerts } from './lib/alerts';
 import { AppSkeleton } from './components/layout/AppSkeleton';
 
 /** Pages used without being signed in; they don't have the portal's sidebar and header. */
-const PUBLIC_PAGE = /^\/(login|mfa|onboarding)(\/|$)/;
+const PUBLIC_PAGE = /^\/(login|mfa|onboarding|share)(\/|$)/;
 
 /**
  * On first load the access token only lives in memory, so a page refresh
@@ -72,6 +72,26 @@ export function AppProviders({ children }: { children: ReactNode }) {
       root.classList.remove('dark');
     }
   }, [theme]);
+
+  // Lists open below their box. With too little room under a dropdown, scroll the page up first.
+  useEffect(() => {
+    function makeRoom(event: Event) {
+      const box = event.target;
+      if (!(box instanceof HTMLSelectElement) || box.multiple) return;
+      const below = window.innerHeight - box.getBoundingClientRect().bottom;
+      const needed = 380;
+      if (below < needed) window.scrollBy({ top: needed - below });
+    }
+    function onKey(e: KeyboardEvent) {
+      if (e.key === 'Enter' || e.key === ' ' || e.key === 'ArrowDown') makeRoom(e);
+    }
+    document.addEventListener('mousedown', makeRoom, true);
+    document.addEventListener('keydown', onKey, true);
+    return () => {
+      document.removeEventListener('mousedown', makeRoom, true);
+      document.removeEventListener('keydown', onKey, true);
+    };
+  }, []);
 
   return (
     <QueryClientProvider client={queryClient}>
