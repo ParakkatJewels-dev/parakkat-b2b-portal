@@ -1,3 +1,4 @@
+import { PiLightningBold } from 'react-icons/pi';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Link, useNavigate } from '../lib/router';
@@ -113,7 +114,7 @@ export function AdminDashboard() {
   });
   const { data: pendingApps } = useQuery({
     queryKey: ['pending-review-apps'],
-    queryFn: () => adminApi.listApplications('REVIEW', 1, 4),
+    queryFn: () => adminApi.listApplications(['VERIFICATION', 'REVIEW'], 1, 4),
     staleTime: 60_000,
     refetchOnWindowFocus: false,
   });
@@ -323,7 +324,7 @@ function QuickActions() {
         onClick={() => setOpen((o) => !o)}
         className="flex h-11 items-center gap-2 rounded-full bg-[var(--primary)] px-5 text-sm text-[var(--on-primary)] transition-colors hover:bg-[var(--primary-hover)] active:scale-[0.98]"
       >
-        <Icons.activity className="h-4 w-4" /> Quick Actions
+        <PiLightningBold aria-hidden className="h-4 w-4" /> Quick Actions
         <Icons.chevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
       </button>
       {open && (

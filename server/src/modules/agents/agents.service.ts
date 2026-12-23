@@ -23,6 +23,10 @@ const AGENT_SELECT = {
   id: true,
   name: true,
   email: true,
+  phone: true,
+  whatsappNumber: true,
+  designation: true,
+  profile: true,
   status: true,
   canBook: true,
   canCancel: true,
@@ -130,6 +134,10 @@ export interface CreateAgentInput {
   password?: string;
   agencyId?: string;
   permissions?: Partial<Permissions>;
+  phone?: string;
+  whatsappNumber?: string;
+  designation?: string;
+  profile?: Record<string, string>;
 }
 
 export async function createAgent(input: CreateAgentInput, actor: AgentActor) {
@@ -149,6 +157,10 @@ export async function createAgent(input: CreateAgentInput, actor: AgentActor) {
       id: login.id,
       email: input.email,
       name: input.name,
+      phone: input.phone,
+      whatsappNumber: input.whatsappNumber,
+      designation: input.designation,
+      profile: input.profile,
       passwordHash: login.passwordHash,
       role: 'AGENT',
       agencyId,

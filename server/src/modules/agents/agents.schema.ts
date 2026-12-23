@@ -1,5 +1,22 @@
 import { z } from 'zod';
 import { strongPasswordSchema } from '../auth/passwordPolicy';
+import { CONTACT_CHANNELS, mobileSchema, panSchema, postalCodeSchema } from '../onboarding/onboarding.schema';
+
+/** Address & profile and proofs & preferences of an agent: the same sections as the agency registration form. */
+export const agentProfileSchema = z.object({
+  addressLine1: z.string().max(200).optional(),
+  addressLine2: z.string().max(200).optional(),
+  city: z.string().max(100).optional(),
+  state: z.string().max(100).optional(),
+  postalCode: postalCodeSchema.optional(),
+  country: z.string().max(100).optional(),
+  website: z.string().max(300).optional(),
+  socialProfile: z.string().max(300).optional(),
+  pan: panSchema.optional(),
+  referralSource: z.string().max(300).optional(),
+  preferredLanguage: z.string().max(100).optional(),
+  preferredChannel: z.enum(CONTACT_CHANNELS).optional(),
+});
 
 const permissions = z
   .object({
@@ -13,6 +30,10 @@ const permissions = z
 export const createAgentSchema = z.object({
   name: z.string().min(1).max(120),
   email: z.string().email(),
+  phone: mobileSchema.optional(),
+  whatsappNumber: mobileSchema.optional(),
+  designation: z.string().max(100).optional(),
+  profile: agentProfileSchema.optional(),
   password: strongPasswordSchema.optional(), // v3 §10.2 — policy-enforced when provided
   agencyId: z.string().uuid().optional(), // required only when an ADMIN creates
   permissions: permissions.optional(),

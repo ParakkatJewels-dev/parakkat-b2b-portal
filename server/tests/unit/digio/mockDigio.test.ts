@@ -4,7 +4,7 @@ import { MockDigioClient } from '../../../src/lib/digio/mockDigio';
 describe('MockDigioClient', () => {
   it('returns a provider reference tagged with the check type', async () => {
     const client = new MockDigioClient();
-    const result = await client.initiateCheck({ applicationId: 'app-1', checkType: 'GST', gstin: '27AABCU9603R1ZM' });
+    const result = await client.initiateCheck({ applicationId: 'app-1', checkType: 'GST', gstin: '27AABCU9603R1ZN' });
     expect(result.providerRef).toMatch(/^mock-gst-/);
     expect(result.requestPayload).toMatchObject({ checkType: 'GST', hasGstin: true });
   });

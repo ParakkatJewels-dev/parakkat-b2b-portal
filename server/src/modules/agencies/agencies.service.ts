@@ -23,11 +23,31 @@ interface Actor {
 export interface CreateAgencyInput {
   legalName: string;
   gstin?: string;
-  pan: string;
+  pan?: string;
   contactEmail: string;
   contactPhone: string;
   tier: string;
   isIndependent?: boolean;
+  /** The other details of the registration form, kept on the agency's application record. */
+  tradeName?: string;
+  businessType?: string;
+  repName?: string;
+  repDesignation?: string;
+  whatsappNumber?: string;
+  addressLine1?: string;
+  addressLine2?: string;
+  city?: string;
+  state?: string;
+  postalCode?: string;
+  country?: string;
+  website?: string;
+  socialProfile?: string;
+  googleProfile?: string;
+  branches?: string;
+  yearEstablished?: number;
+  referralSource?: string;
+  preferredLanguage?: string;
+  preferredChannel?: string;
 }
 
 export interface AgencyDocsInput {
@@ -63,10 +83,31 @@ export async function createAgency(
       data: {
         legalName: input.legalName,
         gstin: input.gstin || null,
-        pan: input.pan,
+        pan: input.pan || null,
         businessContactEmail: input.contactEmail,
         businessContactPhone: input.contactPhone,
         isIndependent: !!input.isIndependent,
+        tradeName: input.tradeName,
+        businessType: input.businessType,
+        repName: input.repName,
+        repDesignation: input.repDesignation,
+        repMobile: input.contactPhone,
+        repEmail: input.contactEmail,
+        whatsappNumber: input.whatsappNumber,
+        addressLine1: input.addressLine1,
+        addressLine2: input.addressLine2,
+        city: input.city,
+        state: input.state,
+        postalCode: input.postalCode,
+        country: input.country,
+        website: input.website,
+        socialProfile: input.socialProfile,
+        googleProfile: input.googleProfile,
+        branches: input.branches,
+        yearEstablished: input.yearEstablished,
+        referralSource: input.referralSource,
+        preferredLanguage: input.preferredLanguage,
+        preferredChannel: input.preferredChannel,
         lifecycleState: 'ACTIVE',
         submittedAt: new Date(),
         decidedAt: new Date(),
@@ -80,7 +121,7 @@ export async function createAgency(
         applicationId: app.id,
         legalName: input.legalName,
         gstin: input.gstin || '',
-        pan: input.pan,
+        pan: input.pan || '',
         isIndependent: !!input.isIndependent,
         contactEmail: input.contactEmail,
         contactPhone: input.contactPhone,
@@ -152,6 +193,7 @@ export async function createAgency(
           id: login.id,
           email: agencyUserEmail,
           passwordHash: login.passwordHash,
+          name: input.repName,
           role: 'AGENCY',
           agencyId: createdAgency.id,
           mustChangePassword: true,

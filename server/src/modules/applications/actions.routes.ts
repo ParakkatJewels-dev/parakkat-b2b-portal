@@ -10,7 +10,7 @@ import * as review from '../review/review.service';
 import * as commercial from '../commercial/commercial.service';
 import * as agreement from '../agreement/agreement.service';
 import { contractSchema } from '../commercial/contract.schema';
-import { CHECKLIST_ITEMS, setChecklistItem } from '../review/reviewChecklist';
+import { CHECKLIST_ITEMS, markSalesVerified, setChecklistItem } from '../review/reviewChecklist';
 
 // Mounted under /api/applications/:id
 export const applicationActionsRouter = Router({ mergeParams: true });
@@ -57,6 +57,22 @@ applicationActionsRouter.post(
   asyncHandler(async (req, res) => {
     await review.approveApplication(req.params.id, actorFrom(req.user!));
     res.status(200).json({ ok: true });
+  }),
+);
+
+/**
+ * @openapi
+ * /applications/{id}/sales-verify:
+ *   post: { summary: Sales staff mark a registration verified and pass it to an admin for the final approval, tags: [Review], security: [{ bearerAuth: [] }] }
+ */
+applicationActionsRouter.post(
+  '/sales-verify',
+  authenticate,
+  requireRole('ADMIN'),
+  validate({ params: idParam }),
+  asyncHandler(async (req, res) => {
+    const checklist = await markSalesVerified(req.params.id, actorFrom(req.user!));
+    res.status(200).json({ checklist });
   }),
 );
 

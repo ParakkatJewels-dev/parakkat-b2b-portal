@@ -26,12 +26,12 @@ export interface ApplicationList extends Paged<ApplicationListItem> {
 }
 
 export async function listApplications(
-  lifecycleState?: LifecycleState,
+  lifecycleState?: LifecycleState | LifecycleState[],
   page = 1,
   pageSize = 20,
   search?: string,
 ): Promise<ApplicationList> {
-  const res = await httpClient.get('/applications', { params: { lifecycleState, page, pageSize, search } });
+  const res = await httpClient.get('/applications', { params: { lifecycleState: Array.isArray(lifecycleState) ? lifecycleState.join(',') : lifecycleState, page, pageSize, search } });
   return res.data;
 }
 
@@ -87,6 +87,11 @@ export async function setChecklistItem(
   note?: string | null,
 ): Promise<void> {
   await httpClient.put(`/applications/${id}/review-checklist`, { item, done, note });
+}
+
+/** Sales staff: all checks done, pass the registration to an admin for the final approval. */
+export async function salesVerify(id: string): Promise<void> {
+  await httpClient.post(`/applications/${id}/sales-verify`);
 }
 
 export async function sendAgreement(id: string): Promise<{ signingUrl: string }> {
@@ -330,4 +335,10 @@ export async function applyAgencyAdvance(agencyId: string): Promise<{ applied: n
 export async function getSettlementHistory(agencyId: string): Promise<SettlementHistoryEntry[]> {
   const res = await httpClient.get(`/finance/settlements/agencies/${agencyId}/history`);
   return res.data.items;
+}
+
+/** A short-lived link to open one document of a registration. */
+export async function documentUrl(applicationId: string, documentId: string): Promise<string> {
+  const res = await httpClient.get(`/applications/${applicationId}/documents/${documentId}/url`);
+  return res.data.url;
 }

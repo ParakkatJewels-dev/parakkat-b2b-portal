@@ -77,6 +77,11 @@
   }
 }
 
+/* Keep room for the scrollbar on every page, so the layout does not shift sideways when a page grows long enough to scroll. */
+html {
+  scrollbar-gutter: stable;
+}
+
 /* --- Global Theme Overrides for Class-Based Dark/Light Mode --- */
 /* The `dark` class is applied to <html> itself, so target `html.dark`
    (not `.dark html`, which can never match) to theme the root element. */
@@ -306,10 +311,17 @@ a, button, select, input {
 
 /* Surfaces */
 /* Light theme: the ghost-white page is close to white, so white cards, the sidebar and
-   panels get a thin outline and a soft shadow to stay easy to see. */
+   panels get a thin outline to stay easy to see. */
 html:not(.dark) .portal :where(:not(input, select, textarea, label))[class*="bg-[var(--surface)]"],
 html:not(.dark) .portal :where(:not(input, select, textarea, label)).bg-white {
-  box-shadow: 0 0 0 1px #e3e6f0, 0 1px 3px rgba(30, 41, 80, 0.06), 0 4px 14px rgba(30, 41, 80, 0.04);
+  box-shadow: 0 0 0 1px #e3e6f0;
+}
+/* No drop shadows anywhere in the portal: cards, panels, buttons and menus sit flat, with only their outline.
+   Clearing Tailwind's shadow value keeps its rings, which some boxes use as their border. */
+.portal,
+.portal * {
+  --tw-shadow: 0 0 #0000 !important;
+  --tw-shadow-colored: 0 0 #0000 !important;
 }
 .portal .bg-white { background-color: var(--surface) !important; }
 .portal .bg-slate-50,

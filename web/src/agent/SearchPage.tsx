@@ -5,7 +5,7 @@ import { AppShell } from '../components/layout/AppShell';
 import { useAuth } from '../hooks/useAuth';
 import { Button, Field, Input, PageHeader, Select, inr } from '../components/ui/kit';
 import { Icons } from '../components/layout/icons';
-import { PiArrowLeft, PiCaretDownBold, PiPencilSimpleBold, PiXBold, PiBedDuotone, PiCalendarBlank, PiKeyDuotone, PiUsersThree, PiUsersThreeDuotone, PiWallet, PiCheckCircleFill, PiPlusBold, PiCheckBold, PiTrashBold } from 'react-icons/pi';
+import { PiArrowLeft, PiCaretDownBold, PiPencilSimpleBold, PiXBold, PiBedDuotone, PiCalendarBlank, PiKeyDuotone, PiUsersThree, PiWallet, PiCheckCircleFill, PiPlusBold, PiCheckBold, PiTrashBold } from 'react-icons/pi';
 import { outsideBudget, type Budget } from '../admin/roomSuggestions';
 import { ALL_TYPES, groupBySegment, roomsOfType } from '../admin/roomSegments';
 import { addDays, ymd } from '../admin/roomStatus';
@@ -195,12 +195,6 @@ function RoomCard({ room: r, unit, picked, place, best, badge, free, children }:
           <h3 className="text-lg font-semibold leading-snug">{name}</h3>
         )}
         {place && <p className="mt-1 text-sm text-[var(--muted)]">{[r.resortName, r.location].filter(Boolean).join(', ')}</p>}
-        {r.maxOccupancy > 0 && (
-          <p className="mt-2 flex w-fit max-w-full items-center gap-2 rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-sm font-bold text-sky-900 dark:border-sky-400/30 dark:bg-sky-400/10 dark:text-sky-100">
-            <PiUsersThreeDuotone aria-hidden className="h-[18px] w-[18px] shrink-0" />
-            {r.guestsText ?? `Up to ${count(r.maxOccupancy, 'guest')} in a room${r.maxChildren ? ` (${count(r.maxChildren, 'child', 'children')} at most)` : ''}`}
-          </p>
-        )}
         {unit && <RoomView view={unit.view} />}
         <div className="mt-auto pt-4">
           {children}
@@ -775,29 +769,8 @@ export function SearchPage() {
                         <span className="truncate">{l.roomTypeName}</span>
                       </p>
                       <p className="mt-2 truncate text-sm text-[var(--muted)]">{l.resortName}</p>
-                      {catalogueRoom(l)?.guestsText && (
-                        <p className="mt-2 flex w-fit max-w-full items-center gap-2 rounded-full border border-sky-200 bg-sky-50 px-3 py-1 text-sm font-bold text-sky-900 dark:border-sky-400/30 dark:bg-sky-400/10 dark:text-sky-100">
-                          <PiUsersThreeDuotone aria-hidden className="h-[18px] w-[18px] shrink-0" />
-                          {catalogueRoom(l)?.guestsText}
-                        </p>
-                      )}
                     </div>
                     <div className="flex shrink-0 flex-col items-end gap-2">
-                      {capacityOf(l) !== undefined && !catalogueRoom(l)?.guestsText && (
-                        <span className="inline-flex items-center gap-1.5 rounded-md bg-[var(--surface)] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink)] ring-1 ring-inset ring-black/25 dark:ring-white/30">
-                          <Icons.agents className="h-3.5 w-3.5" />
-                          Max {capacityOf(l)}
-                          {adultLimitOf(l) !== undefined && (
-                            <span className="font-normal normal-case tracking-normal">
-                              {' '}· {Math.min(adultLimitOf(l)!, capacityOf(l) ?? adultLimitOf(l)!)} adult
-                              {Math.min(adultLimitOf(l)!, capacityOf(l) ?? adultLimitOf(l)!) === 1 ? '' : 's'}
-                            </span>
-                          )}
-                          {childLimitOf(l) !== undefined && (
-                            <span className="font-normal normal-case tracking-normal"> · {childLimitOf(l)} child{childLimitOf(l) === 1 ? '' : 'ren'}</span>
-                          )}
-                        </span>
-                      )}
                       <span className="stat-value text-2xl !font-bold tabular-nums text-[var(--ink)]">{requotingKey === l.key ? 'Updating…' : inr(l.priceTotal)}</span>
                       <button
                         onClick={() => removeLine(l.key)}
@@ -1427,7 +1400,7 @@ export function SearchPage() {
                 >
                   <div className="flex items-center justify-between gap-3 border-b border-[var(--line)] px-5 py-4">
                     <h2 className="text-lg font-bold text-[var(--ink)]">{chips.find((c) => c.id === sheet)?.title}</h2>
-                    <button type="button" aria-label="Close" onClick={() => setSheet(null)} className="flex h-9 w-9 items-center justify-center rounded-full bg-[var(--inner)] text-[var(--ink)]">
+                    <button type="button" aria-label="Close" onClick={() => setSheet(null)} className="flex h-9 w-9 items-center justify-center rounded-full bg-[#d93036] font-bold text-[#fff] transition-colors hover:bg-[#b9262c]">
                       <PiXBold aria-hidden className="h-4 w-4" />
                     </button>
                   </div>

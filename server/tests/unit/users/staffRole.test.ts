@@ -12,6 +12,17 @@ describe('staffBlock', () => {
     expect(staffBlock('SALES_MANAGER', 'PUT', '/api/settings/gst')).toMatch(/settings/);
   });
 
+  it('lets sales staff check registrations but leaves the final approval to an admin', () => {
+    const id = '/api/applications/5f0c6a1e-1b2c-4d5e-8f90-123456789abc';
+    expect(staffBlock('SALES_EXECUTIVE', 'PUT', id + '/review-checklist')).toBeNull();
+    expect(staffBlock('SALES_EXECUTIVE', 'POST', id + '/sales-verify')).toBeNull();
+    expect(staffBlock('SALES_EXECUTIVE', 'POST', id + '/request-resubmission')).toBeNull();
+    for (const step of ['approve', 'reject', 'commercial-config', 'agreement/send', 'activate']) {
+      expect(staffBlock('SALES_EXECUTIVE', 'POST', id + '/' + step)).toMatch(/final approval/);
+      expect(staffBlock('SALES_MANAGER', 'POST', id + '/' + step)).toMatch(/final approval/);
+    }
+  });
+
   it('keeps users for full admins only', () => {
     expect(staffBlock('SALES_MANAGER', 'GET', '/api/users?page=1')).toMatch(/manage users/);
     expect(staffBlock('SALES_MANAGER', 'POST', '/api/users')).toMatch(/manage users/);

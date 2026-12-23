@@ -17,7 +17,7 @@ async function adminToken(): Promise<string> {
 
 const draft = {
   legalName: 'Acme Travels Pvt Ltd',
-  gstin: '27AABCU9603R1ZM',
+  gstin: '27AABCU9603R1ZN',
   pan: 'AABCU9603R',
   addressLine1: '1 MG Road',
   city: 'Bengaluru',

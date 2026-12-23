@@ -308,6 +308,7 @@ export function Modal({
   children,
   footer,
   wide,
+  large,
   closeOutside = true,
 }: {
   title: string;
@@ -315,6 +316,8 @@ export function Modal({
   children: ReactNode;
   footer?: ReactNode;
   wide?: boolean;
+  /** A large window, for showing a document. */
+  large?: boolean;
   /** Whether a click beside the window closes it. */
   closeOutside?: boolean;
 }) {
@@ -328,18 +331,18 @@ export function Modal({
   return createPortal(
     <div className="portal !bg-transparent fixed inset-0 z-50 flex items-center justify-center overflow-y-auto p-4">
       <div className="absolute inset-0 bg-black/40" onClick={closeOutside ? onClose : undefined} />
-      <div className={`modal-text relative my-auto w-full rounded-[24px] bg-[var(--surface)] shadow-2xl animate-pop-in ${wide ? 'max-w-2xl' : 'max-w-md'}`}>
+      <div className={`modal-text relative my-auto w-full rounded-[24px] bg-[var(--surface)] shadow-2xl animate-pop-in ${large ? 'max-w-5xl' : wide ? 'max-w-2xl' : 'max-w-md'}`}>
         <div className="flex items-center justify-between px-5 pb-2 pt-5">
           <h3 className="text-[22px] leading-tight text-[var(--ink)]">{title}</h3>
           <button
             onClick={onClose}
-            className="flex h-8 w-8 items-center justify-center rounded-full bg-[var(--inner)] text-[var(--muted)] transition-colors hover:text-[var(--ink)]"
+            className="flex h-9 w-9 items-center justify-center rounded-full bg-[#d93036] font-bold text-[#fff] transition-colors hover:bg-[#b9262c]"
             aria-label="Close"
           >
             ✕
           </button>
         </div>
-        <div className="max-h-[70vh] overflow-y-auto px-5 py-3">{children}</div>
+        <div className={`${large ? 'max-h-[85vh]' : 'max-h-[70vh]'} overflow-y-auto px-5 py-3`}>{children}</div>
         {footer && <div className="flex justify-end gap-2 px-5 pb-5 pt-3">{footer}</div>}
       </div>
     </div>,

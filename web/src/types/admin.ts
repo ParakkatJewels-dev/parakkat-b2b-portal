@@ -2,8 +2,15 @@ import type { LifecycleState, Potential } from './onboarding';
 
 export interface ApplicationListItem {
   id: string;
+  reviewChecklist?: ReviewChecklistState | null;
   legalName: string | null;
+  tradeName?: string | null;
   gstin: string | null;
+  repName?: string | null;
+  repDesignation?: string | null;
+  repMobile?: string | null;
+  repEmail?: string | null;
+  businessContactEmail?: string | null;
   isIndependent?: boolean;
   lifecycleState: LifecycleState;
   submittedAt: string | null;
@@ -23,6 +30,7 @@ export interface DocumentRecord {
   docType: string;
   status: string;
   fileName: string | null;
+  contentType?: string | null;
   uploadedAt: string;
 }
 
@@ -49,6 +57,15 @@ export interface AgencySummary {
 }
 
 export type ChecklistItem = 'CONTACT_VERIFIED' | 'DOCUMENTS_MATCH' | 'DUPLICATE_CHECKED' | 'GENUINE_BUSINESS';
+
+/** Sales staff passed the registration to an admin for the final approval. */
+export interface SalesVerification {
+  byId: string;
+  byName: string | null;
+  at: string;
+}
+
+export type ReviewChecklistState = Partial<Record<ChecklistItem, ChecklistEntry>> & { SALES_VERIFIED?: SalesVerification | null };
 
 export interface ChecklistEntry {
   done: boolean;
@@ -109,7 +126,7 @@ export interface ApplicationDetail {
   privacyAcceptedAt?: string | null;
   contactConsent?: boolean;
   potential?: Potential | null;
-  reviewChecklist?: Partial<Record<ChecklistItem, ChecklistEntry>> | null;
+  reviewChecklist?: ReviewChecklistState | null;
   duplicates?: PossibleDuplicate[];
 }
 

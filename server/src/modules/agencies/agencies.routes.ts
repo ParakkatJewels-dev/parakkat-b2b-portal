@@ -5,7 +5,7 @@ import { requireOwnAgency, requireRole } from '../../middleware/rbac';
 import { validate } from '../../middleware/validate';
 import { asyncHandler } from '../../utils/asyncHandler';
 import * as agenciesController from './agencies.controller';
-import { gstinSchema, mobileSchema, panSchema } from '../onboarding/onboarding.schema';
+import { BUSINESS_TYPES, CONTACT_CHANNELS, gstinSchema, mobileSchema, panSchema, postalCodeSchema } from '../onboarding/onboarding.schema';
 import { pageQueryShape, searchQuery } from '../../utils/paging';
 import { contractSchema } from '../commercial/contract.schema';
 
@@ -20,23 +20,53 @@ const listAgenciesQuerySchema = z.object({
   type: z.enum(['standard', 'independent']).optional(),
 });
 
-const createAgencySchema = z.object({
+/**
+ * The form is sent as multipart (it can carry files), so every value arrives as text: blanks mean
+ * "not given", and "true"/"false" are the independent-agent tick.
+ */
+function fromFormData(value: unknown): unknown {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return value;
+  return Object.fromEntries(
+    Object.entries(value)
+      .map(([key, field]) => [key, typeof field === 'string' ? field.trim() : field] as const)
+      .filter(([, field]) => field !== '' && field !== null)
+      .map(([key, field]) => [key, field === 'true' ? true : field === 'false' ? false : field]),
+  );
+}
+
+/**
+ * Direct onboarding by the resort's staff: the same details as the agency's own registration form
+ * (Onboarding SOP §1-2 and the proofs and preferences of step 4), without the business potential.
+ * GSTIN and PAN are optional, as on the registration form.
+ */
+const createAgencySchema = z.preprocess(fromFormData, z.object({
   legalName: z.string().min(2).max(200),
-  gstin: gstinSchema.optional(),
-  pan: panSchema,
+  tradeName: z.string().min(2).max(200).optional(),
+  businessType: z.enum(BUSINESS_TYPES).optional(),
+  repName: z.string().min(2).max(200),
+  repDesignation: z.string().max(100).optional(),
   contactEmail: z.string().email(),
   contactPhone: mobileSchema,
+  whatsappNumber: mobileSchema.optional(),
+  addressLine1: z.string().min(1).max(200),
+  addressLine2: z.string().max(200).optional(),
+  city: z.string().min(1).max(100),
+  state: z.string().min(1).max(100),
+  postalCode: postalCodeSchema,
+  country: z.string().min(1).max(100).default('India'),
+  website: z.string().max(300).optional(),
+  socialProfile: z.string().max(300).optional(),
+  googleProfile: z.string().max(300).optional(),
+  branches: z.string().max(300).optional(),
+  yearEstablished: z.coerce.number().int().min(1900).max(new Date().getFullYear()).optional(),
+  gstin: gstinSchema.optional(),
+  pan: panSchema.optional(),
+  referralSource: z.string().max(300).optional(),
+  preferredLanguage: z.string().max(100).optional(),
+  preferredChannel: z.enum(CONTACT_CHANNELS).optional(),
   tier: z.string().min(1),
   isIndependent: z.boolean().optional(),
-}).superRefine((data, ctx) => {
-  if (!data.isIndependent && !data.gstin) {
-    ctx.addIssue({
-      code: z.ZodIssueCode.custom,
-      message: 'GSTIN is required for business agencies',
-      path: ['gstin'],
-    });
-  }
-});
+}));
 
 /**
  * @openapi

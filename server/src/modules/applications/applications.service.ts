@@ -23,7 +23,7 @@ export async function listApplications(query: ListApplicationsQuery) {
   const { lifecycleState, search, page, pageSize } = query;
   const text = search && containsText(search);
   const where: Prisma.AgencyApplicationWhereInput = {
-    lifecycleState,
+    ...(lifecycleState && { lifecycleState: { in: lifecycleState } }),
     ...(text && { OR: [{ legalName: text }, { gstin: text }] }),
   };
   const [items, total, byState, submitted, independent] = await Promise.all([
@@ -80,6 +80,8 @@ export async function getApplicationDetail(id: string) {
   const { verifications, documents, agency, ...base } = application;
   return {
     ...toAdminView(base),
+    // The reviewer checks the business PAN against the proof, so the detail shows it in full.
+    pan: base.pan,
     verifications,
     documents,
     agency,

@@ -46,7 +46,7 @@ describe('mapApplicationToAgencyData', () => {
   const base = {
     id: 'app-1',
     legalName: 'Acme Travels',
-    gstin: '27AABCU9603R1ZM',
+    gstin: '27AABCU9603R1ZN',
     pan: 'AABCU9603R',
     businessContactEmail: 'ops@acme.example',
     businessContactPhone: '9876543210',
@@ -57,7 +57,7 @@ describe('mapApplicationToAgencyData', () => {
   it('maps the required agency fields', () => {
     expect(mapApplicationToAgencyData(base)).toEqual({
       legalName: 'Acme Travels',
-      gstin: '27AABCU9603R1ZM',
+      gstin: '27AABCU9603R1ZN',
       pan: 'AABCU9603R',
       contactEmail: 'ops@acme.example',
       contactPhone: '9876543210',

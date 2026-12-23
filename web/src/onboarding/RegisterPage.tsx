@@ -1,5 +1,6 @@
-import { type FormEvent, useEffect, useState } from 'react';
-import { PiArrowDownBold, PiCheckBold, PiArrowLeftLight, PiArrowRightLight, PiCheckLight, PiFileTextLight } from 'react-icons/pi';
+import { useEffect, useState } from 'react';
+import type { IconType } from 'react-icons';
+import { PiArrowDownBold, PiBriefcaseDuotone, PiCheckBold, PiCrownDuotone, PiUsersDuotone, PiStarDuotone, PiUserDuotone, PiUsersFourDuotone, PiUsersThreeDuotone, PiWalletDuotone, PiArrowLeftLight, PiArrowRightLight, PiCheckLight } from 'react-icons/pi';
 import { Link, useNavigate } from '../lib/router';
 import * as onboardingApi from '../api/onboarding.api';
 import {
@@ -30,6 +31,7 @@ import {
   formatProblem,
   isIndianAddress,
   normaliseField,
+  draftFields,
   normaliseFields,
   panFromGstin,
   type TextField,
@@ -91,8 +93,8 @@ const STEPS: StepDef[] = [
     num: 4,
     title: 'Proofs & Submit',
     fields: [
-      { name: 'gstin', label: 'GSTIN', optional: true, placeholder: '22AAAAA0000A1Z5' },
-      { name: 'pan', label: 'Business PAN', optional: true, placeholder: 'AAAAA0000A' },
+      { name: 'gstin', label: 'GSTIN', placeholder: '32AABCP1234C1Z9' },
+      { name: 'pan', label: 'Business PAN', placeholder: 'AAAAA0000A' },
       { name: 'referralSource', label: 'How did you hear about Parakkat?', optional: true, placeholder: 'e.g. a friend, Instagram, our sales team' },
       { name: 'preferredLanguage', label: 'Preferred language', optional: true, placeholder: 'e.g. English, Malayalam, Hindi' },
       { name: 'preferredChannel', label: 'Best way to reach you', optional: true },
@@ -121,27 +123,27 @@ const CHANNELS: { value: ContactChannel; label: string }[] = [
   { value: 'EMAIL', label: 'Email' },
 ];
 
-const SEGMENTS: { value: Segment; label: string; hint: string }[] = [
-  { value: 'FIT', label: 'FIT', hint: 'Independent travellers' },
-  { value: 'FAMILY', label: 'Families', hint: 'With children or elders' },
-  { value: 'COUPLES', label: 'Couples', hint: 'Honeymoon and getaways' },
-  { value: 'GROUPS', label: 'Groups', hint: 'Friends, tours, clubs' },
-  { value: 'CORPORATE_MICE', label: 'Corporate / MICE', hint: 'Meetings and events' },
+const SEGMENTS: { value: Segment; label: string; hint: string; icon: IconType }[] = [
+  { value: 'FIT', label: 'Solo travellers', hint: 'Individuals (FIT)', icon: PiUserDuotone },
+  { value: 'COUPLES', label: 'Couples', hint: 'Honeymoon, getaways', icon: PiUsersDuotone },
+  { value: 'FAMILY', label: 'Families', hint: 'With kids or elders', icon: PiUsersThreeDuotone },
+  { value: 'GROUPS', label: 'Groups', hint: 'Friends, tours, clubs', icon: PiUsersFourDuotone },
+  { value: 'CORPORATE_MICE', label: 'Corporate', hint: 'Meetings, events (MICE)', icon: PiBriefcaseDuotone },
 ];
 
-const PRICE_SEGMENTS: { value: PriceSegment; label: string; hint: string }[] = [
-  { value: 'BUDGET', label: 'Budget', hint: 'Value stays' },
-  { value: 'PREMIUM', label: 'Premium', hint: 'Comfort and views' },
-  { value: 'LUXURY', label: 'Luxury', hint: 'Villas and suites' },
+const PRICE_SEGMENTS: { value: PriceSegment; label: string; hint: string; icon: IconType }[] = [
+  { value: 'BUDGET', label: 'Budget', hint: 'Value for money', icon: PiWalletDuotone },
+  { value: 'PREMIUM', label: 'Premium', hint: 'Comfort and views', icon: PiStarDuotone },
+  { value: 'LUXURY', label: 'Luxury', hint: 'Villas and suites', icon: PiCrownDuotone },
 ];
 
 /** Number boxes of the business-potential step. */
-const POTENTIAL_NUMBERS: { key: 'monthlyBookings' | 'munnarRoomNights' | 'keralaPackages' | 'averageBookingValue' | 'expectedRoomNights'; label: string; hint?: string }[] = [
-  { key: 'monthlyBookings', label: 'Bookings a month' },
-  { key: 'munnarRoomNights', label: 'Munnar room nights a month' },
-  { key: 'keralaPackages', label: 'Kerala tour packages a month' },
-  { key: 'averageBookingValue', label: 'Average booking value (₹)' },
-  { key: 'expectedRoomNights', label: 'Expected Parakkat room nights a month', hint: 'A target, not a commitment' },
+const POTENTIAL_NUMBERS: { key: 'monthlyBookings' | 'munnarRoomNights' | 'keralaPackages' | 'averageBookingValue' | 'expectedRoomNights'; label: string; placeholder: string; hint?: string }[] = [
+  { key: 'monthlyBookings', label: 'Total bookings per month (all hotels)', placeholder: 'e.g. 25 bookings' },
+  { key: 'munnarRoomNights', label: 'Room nights you book in Munnar per month', placeholder: 'e.g. 40 room nights' },
+  { key: 'keralaPackages', label: 'Kerala tour packages you sell per month', placeholder: 'e.g. 15 packages' },
+  { key: 'averageBookingValue', label: 'Average amount per booking (₹)', placeholder: 'e.g. 15000' },
+  { key: 'expectedRoomNights', label: 'Room nights you expect to book with Parakkat per month', placeholder: 'e.g. 10 room nights', hint: 'Your estimate only, not a commitment. 1 room for 2 nights = 2 room nights.' },
 ];
 
 const DOC_TYPES: { value: DocType; label: string }[] = [
@@ -308,9 +310,30 @@ export function RegisterPage() {
     setChecked((prev) => new Set([...prev, ...names]));
   }
 
-  function jumpToStep(stepNum: number) {
-    if (stepNum < currentStep || (session && stepNum <= 4)) {
+  // Going back is always allowed; going forward only once every step before it has its mandatory fields.
+  async function jumpToStep(stepNum: number) {
+    if (stepNum <= currentStep) {
       setCurrentStep(stepNum);
+      return;
+    }
+    for (const step of STEPS.slice(0, stepNum - 1)) {
+      const problem = step.fields.find((field) => problemWith(field, fields));
+      if (problem || (step.num === 2 && yearProblem)) {
+        setCurrentStep(step.num);
+        showProblems(step.fields.map((field) => field.name));
+        setTimeout(() => document.getElementById(problem?.name ?? 'yearEstablished')?.focus(), 0);
+        return;
+      }
+    }
+    if (!session) return;
+    setBusy(true);
+    try {
+      await onboardingApi.updateDraft(session.applicationId, session.resumeToken, draftFields(fields));
+      setCurrentStep(stepNum);
+    } catch (err) {
+      setError(extractError(err));
+    } finally {
+      setBusy(false);
     }
   }
 
@@ -319,17 +342,22 @@ export function RegisterPage() {
     setNotice(null);
     setBusy(true);
     try {
-      const res = await onboardingApi.createDraft(normaliseFields(fields));
+      const res = await onboardingApi.createDraft(draftFields(fields));
       const next = { applicationId: res.applicationId, resumeToken: res.resumeToken };
       saveResumeSession(next);
       setSession(next);
-      setNotice('Registration draft saved. You can close this page and continue later in this browser.');
     } catch (err) {
       setError(extractError(err));
     } finally {
       setBusy(false);
     }
   }
+
+  // Uploads need the registration to exist on the server; set it up quietly when step 4 opens without it.
+  useEffect(() => {
+    if (currentStep === 4 && !session && !busy) void startDraft();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [currentStep, session]);
 
   async function goNext(): Promise<void> {
     setError(null);
@@ -348,12 +376,12 @@ export function RegisterPage() {
     setBusy(true);
     try {
       if (!session) {
-        const res = await onboardingApi.createDraft(normaliseFields(fields));
+        const res = await onboardingApi.createDraft(draftFields(fields));
         const next = { applicationId: res.applicationId, resumeToken: res.resumeToken };
         saveResumeSession(next);
         setSession(next);
       } else {
-        await onboardingApi.updateDraft(session.applicationId, session.resumeToken, normaliseFields(fields));
+        await onboardingApi.updateDraft(session.applicationId, session.resumeToken, draftFields(fields));
       }
       setCurrentStep((prev) => Math.min(prev + 1, 4));
     } catch (err) {
@@ -400,29 +428,43 @@ export function RegisterPage() {
     }
   }
 
-  async function handleUpload(e: FormEvent<HTMLFormElement>): Promise<void> {
-    e.preventDefault();
-    if (!session) return;
-    const form = e.currentTarget;
-    const fileInput = form.elements.namedItem('file') as HTMLInputElement;
-    const docTypeInput = form.elements.namedItem('docType') as HTMLSelectElement;
-    if (!fileInput.files?.[0]) return;
-    setError(null);
-    setBusy(true);
+  const [docType, setDocType] = useState<DocType>(DOC_TYPES[0].value);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [uploading, setUploading] = useState<string | null>(null);
+  const [progress, setProgress] = useState(0);
+  // The file just finished, shown as "Uploaded" for a moment so the user sees it is fully done.
+  const [justUploaded, setJustUploaded] = useState<string | null>(null);
+
+  // One file per document type: the newest replaces the earlier one (the server removes the old file too).
+  const latestDocuments = documents
+    .slice()
+    .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime())
+    .filter((doc, i, all) => all.findIndex((d) => d.docType === doc.docType) === i);
+
+  // The file goes up as soon as it is chosen, so it shows in the list straight away.
+  async function uploadFile(input: HTMLInputElement): Promise<void> {
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file || !session) return;
+    if (file.size > 10 * 1024 * 1024) {
+      setUploadError('This file is larger than 10 MB. Choose a smaller file.');
+      return;
+    }
+    setUploadError(null);
+    setJustUploaded(null);
+    setProgress(0);
+    setUploading(file.name);
     try {
-      await onboardingApi.uploadDocument(
-        session.applicationId,
-        session.resumeToken,
-        docTypeInput.value as DocType,
-        fileInput.files[0],
-      );
-      form.reset();
+      await onboardingApi.uploadDocument(session.applicationId, session.resumeToken, docType, file, (p) => setProgress(Math.min(p, 99)));
+      setProgress(100);
       const res = await onboardingApi.listDocuments(session.applicationId, session.resumeToken);
       setDocuments(res.documents);
+      setJustUploaded(file.name);
+      setTimeout(() => setJustUploaded((name) => (name === file.name ? null : name)), 4000);
     } catch (err) {
-      setError(extractError(err));
+      setUploadError(extractError(err));
     } finally {
-      setBusy(false);
+      setUploading(null);
     }
   }
 
@@ -521,7 +563,7 @@ export function RegisterPage() {
         {/* Form header */}
         <h1 className="mt-6 text-[#0f172a] dark:text-white">{STEPS[currentStep - 1].title}</h1>
         <p className={`mt-1 text-base ${mutedTextClass}`}>
-          Please provide precise information. Your details are saved each time you go to the next step.
+          Please provide precise information.
         </p>
 
         <AlertMessage message={error} onClose={() => setError(null)} />
@@ -682,7 +724,7 @@ export function RegisterPage() {
                       id={`potential-${n.key}`}
                       inputMode="numeric"
                       className={inputClass}
-                      placeholder="e.g. 10"
+                      placeholder={n.placeholder}
                       value={fields.potential?.[n.key] ?? ''}
                       onChange={(e) => {
                         const digits = e.target.value.replace(/\D/g, '').slice(0, 9);
@@ -694,7 +736,7 @@ export function RegisterPage() {
                 ))}
                 <div className="space-y-1.5">
                   <label htmlFor="potential-marketType" className={`block ${labelClass}`}>
-                    Your guests are
+                    Where your guests come from
                   </label>
                   <select
                     id="potential-marketType"
@@ -711,9 +753,9 @@ export function RegisterPage() {
               </div>
               {(
                 [
-                  ['sourceMarkets', 'Main source cities or countries', 'e.g. Bengaluru, Chennai, Dubai'],
-                  ['partnerships', 'Hotels and resorts you already work with', 'Names, if you like'],
-                  ['preferredSeasons', 'Seasons you book most', 'e.g. Christmas, summer holidays'],
+                  ['sourceMarkets', 'Cities or countries your guests come from', 'e.g. Bengaluru, Chennai, Dubai'],
+                  ['partnerships', 'Hotels or resorts you already book with', 'Type the hotel or resort names'],
+                  ['preferredSeasons', 'Your busiest travel months or seasons', 'e.g. December, April–May, Onam'],
                 ] as const
               ).map(([key, label, placeholder]) => (
                 <div key={key} className="space-y-1.5">
@@ -732,42 +774,38 @@ export function RegisterPage() {
               ))}
               {(
                 [
-                  ['segments', 'Guests you book', SEGMENTS],
-                  ['priceSegments', 'Price range', PRICE_SEGMENTS],
+                  ['segments', 'Type of guests you book', SEGMENTS],
+                  ['priceSegments', 'Room budget your guests prefer', PRICE_SEGMENTS],
                 ] as const
               ).map(([key, label, options]) => (
-                <fieldset key={key} className="space-y-2">
-                  <legend className={labelClass}>
-                    {label}
-                    <span className={`ml-1.5 text-sm font-normal ${mutedTextClass}`}>Pick all that apply</span>
+                <fieldset key={key} className="space-y-3 border-t border-[#e2e8f0] pt-5 dark:border-[#334155]">
+                  <legend className="w-full">
+                    <span className={`block ${labelClass}`}>{label}</span>
+                    <span className={`mt-0.5 block text-sm ${mutedTextClass}`}>Tap to choose. You can pick more than one.</span>
                   </legend>
-                  <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  <div className="flex flex-wrap gap-2.5">
                     {options.map((o) => {
                       const on = ((fields.potential?.[key] ?? []) as string[]).includes(o.value);
+                      const Icon = o.icon;
                       return (
                         <button
                           key={o.value}
                           type="button"
                           aria-pressed={on}
+                          title={o.hint}
                           onClick={() => toggleIn(key, o.value)}
-                          className={`flex items-start gap-3 rounded-2xl border p-3.5 text-left transition-colors ${
+                          className={`inline-flex items-center gap-2.5 rounded-full border py-2 pl-2 pr-4 text-left transition-colors ${
                             on
-                              ? 'border-[#151515] bg-[#eef36b]/35 dark:border-[#eef36b] dark:bg-[#eef36b]/10'
-                              : 'border-[#e2e8f0] hover:border-[#94a3b8] dark:border-[#334155] dark:hover:border-[#64748b]'
+                              ? 'border-[#151515] bg-[#151515] text-white dark:border-[#eef36b] dark:bg-[#eef36b] dark:text-[#151515]'
+                              : 'border-[#cbd5e1] bg-[#fff] text-[#0f172a] hover:border-[#151515] dark:border-[#475569] dark:bg-transparent dark:text-white dark:hover:border-white'
                           }`}
                         >
-                          <span
-                            className={`mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-md border ${
-                              on
-                                ? 'border-[#151515] bg-[#151515] text-white dark:border-[#eef36b] dark:bg-[#eef36b] dark:text-[#151515]'
-                                : 'border-[#cbd5e1] dark:border-[#475569]'
-                            }`}
-                          >
-                            {on && <PiCheckBold className="h-3 w-3" />}
+                          <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full ${on ? 'bg-[#eef36b] text-[#151515] dark:bg-[#151515] dark:text-[#eef36b]' : 'bg-[#e2e8f0] text-[#151515] dark:bg-[#334155] dark:text-white'}`}>
+                            {on ? <PiCheckBold aria-hidden className="h-4 w-4" /> : <Icon aria-hidden className="h-[18px] w-[18px]" />}
                           </span>
-                          <span className="min-w-0">
-                            <span className="block text-base font-semibold text-[#0f172a] dark:text-white">{o.label}</span>
-                            <span className={`block text-sm ${mutedTextClass}`}>{o.hint}</span>
+                          <span className="leading-tight">
+                            <span className="block text-sm font-semibold">{o.label}</span>
+                            <span className={`block text-xs ${on ? 'opacity-75' : mutedTextClass}`}>{o.hint}</span>
                           </span>
                         </button>
                       );
@@ -788,97 +826,99 @@ export function RegisterPage() {
                       Business proof
                       <FieldMark optional />
                     </h3>
-                    <p className={`text-sm ${mutedTextClass}`}>
-                      GST certificate, trade licence, Udyam registration, visiting card or a trade membership. No GST? That
-                      is fine: share any business proof and we will check it by hand. We never ask for Aadhaar.
-                    </p>
+                    <p className={`text-sm ${mutedTextClass}`}>GST certificate or any business proof. PDF, JPG or PNG, up to 10 MB.</p>
                   </div>
 
-                  <form
-                    onSubmit={handleUpload}
-                    className="grid gap-4 rounded-xl border border-[#e2e8f0] p-4 dark:border-[#1e293b] sm:grid-cols-[1fr_1fr_auto] sm:items-end"
-                  >
-                    <label className="block space-y-1.5">
-                      <span className={labelClass}>
-                        Document Type
-                        <FieldMark />
-                      </span>
-                      <select name="docType" className={inputClass}>
-                        {DOC_TYPES.map((d) => (
-                          <option key={d.value} value={d.value}>
-                            {d.label}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    <label className="block space-y-1.5">
-                      <span className={labelClass}>
-                        Select File
-                        <FieldMark />
-                      </span>
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    <select
+                      aria-label="Document type"
+                      value={docType}
+                      onChange={(e) => setDocType(e.target.value as DocType)}
+                      className={`${inputClass} sm:flex-1`}
+                    >
+                      {DOC_TYPES.map((d) => (
+                        <option key={d.value} value={d.value}>
+                          {d.label}
+                        </option>
+                      ))}
+                    </select>
+                    <label className={`${primaryButtonClass} shrink-0 cursor-pointer justify-center ${uploading || busy ? 'pointer-events-none opacity-60' : ''}`}>
                       <input
-                        name="file"
                         type="file"
-                        required
                         accept=".pdf,.jpg,.jpeg,.png"
-                        className="block h-11 w-full text-sm text-[#64748b] file:mr-3 file:h-11 file:cursor-pointer file:rounded-xl file:border file:border-solid file:border-[#cbd5e1] file:bg-[#fff] file:px-3 file:text-sm file:font-medium file:text-[#1e293b] hover:file:bg-[#f1f5f9] dark:text-[#94a3b8] dark:file:border-[#475569] dark:file:bg-[#1e293b] dark:file:text-[#f8fafc] dark:hover:file:bg-[#334155]"
+                        className="sr-only"
+                        disabled={!!uploading || busy}
+                        onChange={(e) => void uploadFile(e.currentTarget)}
                       />
+                      {uploading ? (
+                        <span className="inline-flex items-center gap-2">
+                          <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
+                          Uploading…
+                        </span>
+                      ) : latestDocuments.some((d) => d.docType === docType) ? (
+                        'Replace file'
+                      ) : (
+                        'Upload file'
+                      )}
                     </label>
-                    <button type="submit" disabled={busy} className={primaryButtonClass}>
-                      Upload
-                    </button>
-                  </form>
-
-                  {/* Uploaded documents list */}
-                  <div className="space-y-2">
-                    <span className={`block ${sectionHeadingClass} !text-[#64748b] dark:!text-[#94a3b8]`}>Uploaded Files</span>
-                    <ul className="space-y-2 text-base">
-                      {documents.map((doc) => (
-                        <li
-                          key={doc.id}
-                          className="flex items-center justify-between gap-3 rounded-xl border border-[#e2e8f0] px-3.5 py-3 dark:border-[#1e293b]"
-                        >
-                          <span className="flex min-w-0 items-center gap-2.5">
-                            <PiFileTextLight className="h-4 w-4 shrink-0 text-[#64748b] dark:text-[#94a3b8]" />
-                            <span className="max-w-[200px] truncate text-[#1e293b] dark:text-[#e2e8f0]">{doc.fileName}</span>
+                  </div>
+                  {(uploading || justUploaded) && (
+                    <div className="rounded-xl border border-[#e2e8f0] px-4 py-3 dark:border-[#1e293b]">
+                      <div className="flex items-center justify-between gap-3 text-sm">
+                        <span className="min-w-0 truncate font-semibold text-[#1e293b] dark:text-[#e2e8f0]">{uploading ?? justUploaded}</span>
+                        <span className={`shrink-0 font-bold ${uploading ? 'text-[#1e293b] dark:text-[#e2e8f0]' : 'text-emerald-600'}`}>
+                          {uploading ? `${progress}%` : 'Uploaded ✓'}
+                        </span>
+                      </div>
+                      <div className="mt-2 h-2 overflow-hidden rounded-full bg-[#e2e8f0] dark:bg-[#1e293b]">
+                        <div
+                          className={`h-full rounded-full transition-all duration-300 ${uploading ? 'bg-[#151515] dark:bg-white' : 'bg-emerald-600'}`}
+                          style={{ width: `${uploading ? progress : 100}%` }}
+                        />
+                      </div>
+                    </div>
+                  )}
+                  {uploadError && (
+                    <p role="alert" className="text-sm font-semibold text-red-600 dark:text-red-400">
+                      {uploadError}
+                    </p>
+                  )}
+                  {latestDocuments.length > 0 && (
+                    <ul className="divide-y divide-[#e2e8f0] text-sm dark:divide-[#1e293b]">
+                      {latestDocuments.map((doc) => (
+                        <li key={doc.id} className="flex items-center gap-2 py-2">
+                          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
+                            <PiCheckBold className="h-3 w-3" />
                           </span>
-                          <span className={`shrink-0 text-xs font-semibold uppercase tracking-wider ${mutedTextClass}`}>
-                            {doc.docType}
+                          <span className="min-w-0 flex-1 truncate font-semibold text-[#1e293b] dark:text-[#e2e8f0]" title={doc.fileName ?? undefined}>
+                            {doc.fileName}
+                          </span>
+                          <span className={`shrink-0 ${mutedTextClass}`}>
+                            {DOC_TYPES.find((d) => d.value === doc.docType)?.label ?? doc.docType.replace(/_/g, ' ').toLowerCase()}
                           </span>
                         </li>
                       ))}
-                      {documents.length === 0 && (
-                        <li
-                          className={`rounded-xl border border-dashed border-[#e2e8f0] py-3 text-center text-base dark:border-[#1e293b] ${mutedTextClass}`}
-                        >
-                          No documents uploaded yet.
-                        </li>
-                      )}
                     </ul>
-                  </div>
+                  )}
                 </div>
               ) : (
-                <div className={`${sectionClass} space-y-4 p-8 text-center`}>
-                  <p className={`text-base ${mutedTextClass}`}>
-                    You must initialize your draft registration before uploading files.
-                  </p>
-                  <button type="button" onClick={startDraft} disabled={busy} className={`${primaryButtonClass} mx-auto`}>
-                    Initialize Registration Draft
-                  </button>
+                <div className={`${sectionClass} p-8 text-center`}>
+                  <p className={`text-base ${mutedTextClass}`}>Getting the upload ready…</p>
                 </div>
               )}
 
               <div className={`${sectionClass} space-y-4`}>
                 <h3 className={sectionHeadingClass}>Privacy</h3>
                 <p className={`text-sm ${mutedTextClass}`}>
-                  Parakkat uses these details only to check your business, set up your partner account and talk to you
-                  about bookings. Your documents are seen only by our B2B and finance staff, and kept only as long as
-                  needed.
+                  We use your details only to verify your business and manage bookings.{' '}
+                  <a href="/privacy" target="_blank" rel="noopener noreferrer" className="font-semibold text-[#0f172a] underline underline-offset-4 hover:no-underline dark:text-white">
+                    Read our privacy policy
+                  </a>
+                  .
                 </p>
                 {(
                   [
                     ['privacyAccepted', 'I have read the privacy notice and agree to it', false],
-                    ['contactConsent', 'Send me rate updates and offers on my chosen channel', true],
                   ] as const
                 ).map(([key, label, optional]) => (
                   <label key={key} className="flex cursor-pointer select-none items-start gap-3">
@@ -917,7 +957,7 @@ export function RegisterPage() {
             )}
             <div>
               {currentStep > 1 && (
-                <button type="button" onClick={goBack} disabled={busy} className={secondaryButtonClass}>
+                <button type="button" onClick={goBack} disabled={busy} className={`${secondaryButtonClass} !border-[#cbd5e1] !bg-[#e2e8f0] !font-semibold hover:!bg-[#cbd5e1] dark:!border-[#475569] dark:!bg-[#334155] dark:hover:!bg-[#475569]`}>
                   ← Previous
                 </button>
               )}

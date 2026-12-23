@@ -1,14 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PiCheckCircleFill, PiCircleBold, PiWarningBold } from 'react-icons/pi';
+import { PiCheckCircleFill, PiCircleBold, PiEyeBold, PiSealCheckFill, PiWarningBold } from 'react-icons/pi';
 import { Link, useParams } from '../lib/router';
 import { AppShell } from '../components/layout/AppShell';
 import { Skeleton, SkeletonForm } from '../components/ui/Skeleton';
-import { Badge, Button, Card, Field, Input, Select, inr, type Tone } from '../components/ui/kit';
+import { Badge, Button, Card, Field, Input, Modal, Select, inr, type Tone } from '../components/ui/kit';
 import * as adminApi from '../api/admin.api';
 import * as usersApi from '../api/users.api';
 import { useAuth } from '../hooks/useAuth';
-import type { ApplicationDetail, ChecklistItem } from '../types/admin';
+import { useStaffRole } from '../hooks/useStaffRole';
+import type { ApplicationDetail, ChecklistItem, DocumentRecord } from '../types/admin';
 import type { LifecycleState } from '../types/onboarding';
 import { formatPaymentTerms } from '../shared/format';
 import { AlertMessage } from '../components/ui/AlertMessage';
@@ -77,6 +78,7 @@ const errorText = (err: unknown) =>
 export function ApplicationDetailPage() {
   const { id = '' } = useParams();
   const queryClient = useQueryClient();
+  const [viewing, setViewing] = useState<DocumentRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   const { data: app, isLoading } = useQuery({
@@ -139,19 +141,22 @@ export function ApplicationDetailPage() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card title="Agency">
+          <Facts>
           <Row label="Business type" value={app.businessType ? BUSINESS_TYPE[app.businessType] : app.isIndependent ? 'Independent agent' : null} />
           <Row label="Legal name" value={app.legalName} />
           <Row label="Trade name" value={app.tradeName} />
           <Row label="Year established" value={app.yearEstablished ? String(app.yearEstablished) : null} />
           <Row label="Branches" value={app.branches} />
-          <Row label="Address" value={address || null} />
+          <Row wide label="Address" value={address || null} />
           <Row label="Website" value={app.website} />
           <Row label="Social media" value={app.socialProfile} />
           <Row label="Google Business" value={app.googleProfile} />
+          </Facts>
         </Card>
 
         <Card title="Contact">
-          <Row label="Owner / authorised contact" value={[app.repName, app.repDesignation].filter(Boolean).join(' · ') || null} />
+          <Facts>
+          <Row wide label="Owner / authorised contact" value={[app.repName, app.repDesignation].filter(Boolean).join(' · ') || null} />
           <Row label="Mobile" value={app.repMobile} />
           <Row label="WhatsApp" value={app.whatsappNumber} />
           <Row label="Email" value={app.businessContactEmail ?? app.repEmail} />
@@ -163,12 +168,16 @@ export function ApplicationDetailPage() {
             value={app.privacyAcceptedAt ? `Accepted ${new Date(app.privacyAcceptedAt).toLocaleDateString('en-IN')}` : 'Not accepted'}
           />
           <Row label="Offers and updates" value={app.contactConsent ? 'Agreed' : 'Not agreed'} />
+          </Facts>
         </Card>
 
+        {viewing && <DocumentViewer applicationId={app.id} doc={viewing} onClose={() => setViewing(null)} />}
         <Card title="Business proof">
+          <Facts>
           <Row label="GSTIN" value={app.gstin} />
-          <Row label="PAN (masked)" value={app.pan} />
+          <Row label="PAN" value={app.pan} />
           <Row label="Bank account (masked)" value={app.bankAccount} />
+          </Facts>
           <div className="mt-3 border-t border-[var(--line)] pt-3">
             <span className="text-sm font-bold text-[var(--ink)]">Documents</span>
             <ul className="mt-2 space-y-1.5">
@@ -177,7 +186,13 @@ export function ApplicationDetailPage() {
                   <span className="min-w-0 truncate text-[var(--ink)]">
                     {d.fileName ?? d.docType} <span className="text-[var(--muted)]">({d.docType.replace(/_/g, ' ').toLowerCase()})</span>
                   </span>
-                  <Badge tone={STATUS_TONE[d.status] ?? 'slate'}>{d.status.toLowerCase()}</Badge>
+                  <button
+                    type="button"
+                    onClick={() => setViewing(d)}
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--line)] px-4 text-sm font-bold text-[var(--ink)] transition-colors hover:bg-[var(--inner)]"
+                  >
+                    <PiEyeBold aria-hidden className="h-4 w-4" /> View
+                  </button>
                 </li>
               ))}
               {app.documents.length === 0 && <li className="text-sm text-[var(--muted)]">No documents yet. Ask for proof if needed.</li>}
@@ -201,7 +216,7 @@ export function ApplicationDetailPage() {
 
         <Card title="Business potential">
           {hasPotential ? (
-            <>
+            <Facts>
               <Row label="Bookings a month" value={num(potential.monthlyBookings)} />
               <Row label="Munnar room nights a month" value={num(potential.munnarRoomNights)} />
               <Row label="Kerala packages a month" value={num(potential.keralaPackages)} />
@@ -213,7 +228,7 @@ export function ApplicationDetailPage() {
               <Row label="Price range" value={potential.priceSegments?.map((s) => SEGMENT[s]).join(', ') || null} />
               <Row label="Busy seasons" value={potential.preferredSeasons || null} />
               <Row label="Works with" value={potential.partnerships || null} />
-            </>
+            </Facts>
           ) : (
             <p className="text-sm text-[var(--muted)]">Not shared. Ask during the call if it helps set the tier.</p>
           )}
@@ -221,6 +236,7 @@ export function ApplicationDetailPage() {
       </div>
 
       <div className="mt-6 space-y-6">
+        <SalesCheck app={app} />
         {(app.lifecycleState === 'VERIFICATION' || app.lifecycleState === 'REVIEW') && (
           <ReviewChecklist app={app} pending={mutation.isPending} run={run} />
         )}
@@ -232,8 +248,40 @@ export function ApplicationDetailPage() {
 
 const num = (n: number | undefined) => (n != null ? n.toLocaleString('en-IN') : null);
 
+/** Step 1 is the sales approval, step 2 the admin's final approval: this says where the registration is. */
+function SalesCheck({ app }: { app: ApplicationDetail }) {
+  const staffRole = useStaffRole();
+  const state = app.lifecycleState;
+  if (state !== 'VERIFICATION' && state !== 'REVIEW') return null;
+  const mark = app.reviewChecklist?.SALES_VERIFIED;
+  if (mark) {
+    return (
+      <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm dark:border-emerald-900/50 dark:bg-emerald-950/30">
+        <PiSealCheckFill aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
+        <div>
+          <span className="block font-bold text-emerald-800 dark:text-emerald-300">
+            Approved by {mark.byName ?? 'sales'} (sales) on {new Date(mark.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
+          </span>
+          <span className="block text-emerald-700 dark:text-emerald-400">
+            {staffRole ? 'Sent to the admin for the final approval.' : 'Please check it again and give the final approval below.'}
+          </span>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div className="rounded-2xl border border-[var(--line)] bg-[var(--inner)] p-4 text-sm text-[var(--muted)]">
+      {staffRole
+        ? 'Step 1 of 2: do the four checks below, then approve. An admin checks it again and gives the final approval.'
+        : 'Not approved by sales yet. You can still do the checks and approve it yourself.'}
+    </div>
+  );
+}
+
 function ReviewChecklist({ app, pending, run }: { app: ApplicationDetail; pending: boolean; run: (fn: () => Promise<unknown>) => void }) {
+  const staffRole = useStaffRole();
   const checklist = app.reviewChecklist ?? {};
+  const allDone = CHECKLIST.every(({ item }) => checklist[item]?.done);
   const [notes, setNotes] = useState<Partial<Record<ChecklistItem, string>>>({});
   const duplicates = app.duplicates ?? [];
   return (
@@ -309,11 +357,20 @@ function ReviewChecklist({ app, pending, run }: { app: ApplicationDetail; pendin
           );
         })}
       </ul>
+      {staffRole && !checklist.SALES_VERIFIED && (
+        <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-5">
+          <Button variant="primary" disabled={pending || !allDone} onClick={() => run(() => adminApi.salesVerify(app.id))}>
+            Approve · send to admin
+          </Button>
+          {!allDone && <span className="text-sm text-[var(--muted)]">Tick all four checks first.</span>}
+        </div>
+      )}
     </Card>
   );
 }
 
 function Actions({ app, pending, run }: { app: ApplicationDetail; pending: boolean; run: (fn: () => Promise<unknown>) => void }) {
+  const staffRole = useStaffRole();
   const state = app.lifecycleState;
   const [rejectReason, setRejectReason] = useState('');
   const [infoReason, setInfoReason] = useState('');
@@ -322,18 +379,22 @@ function Actions({ app, pending, run }: { app: ApplicationDetail; pending: boole
 
   return (
     <>
-      {state === 'REVIEW' && (
-        <Card title="Decision">
+      {(state === 'VERIFICATION' || state === 'REVIEW') && !(staffRole && app.reviewChecklist?.SALES_VERIFIED) && (
+        <Card title={staffRole ? 'Other options' : 'Final decision'}>
           <div className="space-y-5">
-            <div>
-              <Button variant="primary" disabled={pending || open.length > 0} onClick={() => run(() => adminApi.approve(app.id))}>
-                Approve
-              </Button>
-              {open.length > 0 && (
-                <p className="mt-2 text-sm text-[var(--muted)]">Tick {open.map((c) => c.label.toLowerCase()).join(', ')} first.</p>
-              )}
-            </div>
-            <div className="flex flex-wrap items-end gap-2 border-t border-[var(--line)] pt-5">
+            {staffRole ? (
+              <p className="text-sm text-[var(--muted)]">Use Approve in the checklist above. Only an admin can reject. You can ask the agency for missing information.</p>
+            ) : (
+              <div>
+                <Button variant="primary" disabled={pending || open.length > 0} onClick={() => run(() => adminApi.approve(app.id))}>
+                  {app.reviewChecklist?.SALES_VERIFIED ? 'Final approve' : 'Approve'}
+                </Button>
+                {open.length > 0 && (
+                  <p className="mt-2 text-sm text-[var(--muted)]">Tick {open.map((c) => c.label.toLowerCase()).join(', ')} first.</p>
+                )}
+              </div>
+            )}
+            <div className={`flex flex-wrap items-end gap-2 ${staffRole ? '' : 'border-t border-[var(--line)] pt-5'}`}>
               <Field label="Needs information">
                 <Input className="sm:w-96" value={infoReason} onChange={(e) => setInfoReason(e.target.value)} placeholder="What the agency should send or correct" />
               </Field>
@@ -341,6 +402,7 @@ function Actions({ app, pending, run }: { app: ApplicationDetail; pending: boole
                 Ask for it
               </Button>
             </div>
+            {!staffRole && (
             <div className="flex flex-wrap items-end gap-2 border-t border-[var(--line)] pt-5">
               <Field label="Reject">
                 <Input className="sm:w-96" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Reason (the agency sees it)" />
@@ -349,13 +411,20 @@ function Actions({ app, pending, run }: { app: ApplicationDetail; pending: boole
                 Reject
               </Button>
             </div>
+            )}
           </div>
         </Card>
       )}
 
-      {(state === 'APPROVED' || state === 'COMMERCIAL_CONFIGURATION') && <CommercialSetup app={app} pending={pending} run={run} />}
+      {staffRole && (state === 'APPROVED' || state === 'COMMERCIAL_CONFIGURATION') && (
+        <Card title="Next steps">
+          <p className="text-sm text-[var(--muted)]">Approved. An admin sets up the commercial terms and activates the agency.</p>
+        </Card>
+      )}
 
-      {state === 'COMMERCIAL_CONFIGURATION' && (
+      {!staffRole && (state === 'APPROVED' || state === 'COMMERCIAL_CONFIGURATION') && <CommercialSetup app={app} pending={pending} run={run} />}
+
+      {!staffRole && state === 'COMMERCIAL_CONFIGURATION' && (
         <Card title="Agreement & activation">
           <p className="-mt-2 mb-4 text-sm text-[var(--muted)]">
             The agency accepts the versioned terms by signing. Rates and booking stay closed until it is active.
@@ -529,11 +598,40 @@ function CommercialSetup({ app, pending, run }: { app: ApplicationDetail; pendin
   );
 }
 
-function Row({ label, value }: { label: string; value: ReactNode | null }) {
+/** Shows one uploaded proof inside the page: a PDF in a frame, a photo as an image. */
+function DocumentViewer({ applicationId, doc, onClose }: { applicationId: string; doc: DocumentRecord; onClose: () => void }) {
+  const { data: url, isLoading, isError } = useQuery({
+    queryKey: ['document-url', applicationId, doc.id],
+    queryFn: () => adminApi.documentUrl(applicationId, doc.id),
+    staleTime: 240_000,
+  });
+  const name = doc.fileName ?? doc.docType;
+  const isImage = (doc.contentType ?? '').startsWith('image/') || /\.(jpe?g|png)$/i.test(name);
   return (
-    <div className="flex justify-between gap-4 py-1.5 text-sm">
-      <span className="shrink-0 text-[var(--muted)]">{label}</span>
-      <span className="min-w-0 break-words text-right text-[var(--ink)]">{value ?? '—'}</span>
+    <Modal large closeOutside={false} title={`${doc.docType.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())} · ${name}`} onClose={onClose}>
+      {isLoading && <div className="flex h-[70vh] items-center justify-center text-sm text-[var(--muted)]">Loading the document…</div>}
+      {isError && <div className="flex h-40 items-center justify-center text-sm text-red-600">The document could not be opened. Please try again.</div>}
+      {url && (isImage ? (
+        <img src={url} alt={name} className="mx-auto max-h-[75vh] w-auto rounded-xl border border-[var(--line)]" />
+      ) : (
+        <iframe src={url} title={name} className="h-[75vh] w-full rounded-xl border border-[var(--line)] bg-white" />
+      ))}
+    </Modal>
+  );
+}
+
+/** A card's facts, two to a row, so the answers read like a filled-in form. */
+function Facts({ children }: { children: ReactNode }) {
+  return <dl className="grid grid-cols-1 gap-x-8 gap-y-5 sm:grid-cols-2">{children}</dl>;
+}
+
+/** One fact: a small grey label with the answer in bold underneath. */
+function Row({ label, value, wide }: { label: string; value: ReactNode | null; wide?: boolean }) {
+  const empty = value === null || value === undefined || value === '';
+  return (
+    <div className={`min-w-0 ${wide ? 'sm:col-span-2' : ''}`}>
+      <dt className="text-[13px] text-[var(--muted)]">{label}</dt>
+      <dd className={`mt-1 break-words text-[15px] ${empty ? 'text-[var(--muted)]' : 'font-semibold text-[var(--ink)]'}`}>{empty ? '—' : value}</dd>
     </div>
   );
 }

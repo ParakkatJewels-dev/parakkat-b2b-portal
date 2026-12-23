@@ -8,11 +8,14 @@ import { Pagination } from '../components/ui/Pagination';
 import { SkeletonLines, SkeletonRows } from '../components/ui/Skeleton';
 import { useDebounced, usePage } from '../hooks/usePage';
 import * as adminApi from '../api/admin.api';
-import type { Agency, CreateAgencyInput } from '../types/admin';
+import { useStaffRole } from '../hooks/useStaffRole';
+import type { Agency } from '../types/admin';
 import { formatPaymentTerms } from '../shared/format';
 import * as agentsApi from '../api/agents.api';
 import { AgentCreditLimitsModal } from '../shared/AgentCreditLimitsModal';
 import { AlertMessage } from '../components/ui/AlertMessage';
+import { CreateAgencyForm } from './CreateAgencyForm';
+import { PENDING_STATES, usePendingRegistrations } from '../hooks/usePendingRegistrations';
 
 type Tab = 'agencies' | 'pending';
 
@@ -26,6 +29,7 @@ export function AgencyManagementPage() {
     if (params.get('action') === 'create') setShowCreate(true);
   }, [params]);
 
+  const pendingCount = usePendingRegistrations();
   function setTab(t: Tab) {
     setParams(t === 'agencies' ? {} : { tab: t });
   }
@@ -34,27 +38,12 @@ export function AgencyManagementPage() {
     <AppShell title="Agency Management">
       <PageHeader title="Agency Management" subtitle="Agencies, their credit terms and new registrations." />
       {showCreate && (
-        <div className="mb-6 rounded-2xl border border-slate-200/50 bg-white/80 dark:border-slate-800/40 dark:bg-slate-900/30 p-5 shadow-xs">
-          <div className="mb-4 flex items-center justify-between border-b border-slate-100 dark:border-slate-800/50 pb-2.5">
-            <h3 className="font-bold text-slate-800 dark:text-white text-base">Create New Agency</h3>
-            <button
-              onClick={() => {
-                setShowCreate(false);
-                setParams(tab === 'agencies' ? {} : { tab });
-              }}
-              className="text-sm text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-350 transition-colors font-medium"
-            >
-              ✕ Close section
-            </button>
-          </div>
-          <CreateAgencyForm
-            onClose={() => {
-              setShowCreate(false);
-              setParams(tab === 'agencies' ? {} : { tab });
-            }}
-            onError={setError}
-          />
-        </div>
+        <CreateAgencyForm
+          onClose={() => {
+            setShowCreate(false);
+            setParams(tab === 'agencies' ? {} : { tab });
+          }}
+        />
       )}
 
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -64,10 +53,12 @@ export function AgencyManagementPage() {
           </button>
           <button onClick={() => setTab('pending')} className={`rounded-lg px-4 py-2 transition-all ${tab === 'pending' ? 'bg-white dark:bg-slate-800 font-bold text-slate-800 dark:text-white shadow-xs' : 'text-slate-550 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-300'}`}>
             Pending Registrations
+            {pendingCount > 0 && (
+              <span className="ml-2 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[#d93036] px-1.5 text-[11px] font-bold tabular-nums text-white">{pendingCount}</span>
+            )}
           </button>
         </div>
-        {/* Hidden while the create form is already open above. */}
-        {!showCreate && (
+        {(
           <button onClick={() => setShowCreate(true)} className="flex h-11 items-center gap-1.5 rounded-full bg-[var(--primary)] px-5 text-sm font-bold text-[var(--on-primary)] transition-all hover:bg-[var(--primary-hover)] active:scale-95">
             <Icons.agencies className="h-4 w-4" /> Create Agency
           </button>
@@ -387,12 +378,19 @@ function AgencyAgentsCreditPicker({ agency, onClose }: { agency: Agency; onClose
   );
 }
 
+/** Waiting for the admin first, then waiting for sales, then approved ones still being set up. */
+function pendingRank(app: { lifecycleState: string; reviewChecklist?: { SALES_VERIFIED?: unknown } | null }): number {
+  if (app.lifecycleState === 'APPROVED' || app.lifecycleState === 'COMMERCIAL_CONFIGURATION') return 2;
+  return app.reviewChecklist?.SALES_VERIFIED ? 0 : 1;
+}
+
 function PendingTab({ onError }: { onError: (m: string | null) => void }) {
+  const staffRole = useStaffRole();
   const queryClient = useQueryClient();
   const [page, setPage] = usePage();
   const { data, isLoading } = useQuery({
-    queryKey: ['applications', 'REVIEW', page],
-    queryFn: () => adminApi.listApplications('REVIEW', page),
+    queryKey: ['applications', 'PENDING', page],
+    queryFn: () => adminApi.listApplications(PENDING_STATES, page),
     placeholderData: keepPreviousData,
   });
   const [rejectId, setRejectId] = useState<string | null>(null);
@@ -414,19 +412,25 @@ function PendingTab({ onError }: { onError: (m: string | null) => void }) {
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-slate-200 dark:border-slate-800 text-left text-xs uppercase tracking-wider text-slate-405 dark:text-slate-500">
-            <th className="px-4 py-3">Agency</th>
-            <th className="px-4 py-3">GSTIN</th>
-            <th className="px-4 py-3">Submitted</th>
-            <th className="px-4 py-3 text-right">Actions</th>
+            <th className="px-4 py-3">Agency name</th>
+            <th className="px-4 py-3">Representative</th>
+            <th className="px-4 py-3">Contact</th>
+            <th className="px-4 py-3">Date</th>
+            <th className="px-4 py-3">Application status</th>
+            <th className="px-4 py-3 text-right">Action</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800/40">
-          {isLoading && <SkeletonRows rows={5} cols={4} />}
-          {data?.items.map((app) => (
+          {isLoading && <SkeletonRows rows={5} cols={6} />}
+          {/* Approved by sales first: those wait only for the admin's final approval. */}
+          {[...(data?.items ?? [])].sort((a, b) => pendingRank(a) - pendingRank(b)).map((app) => (
             <tr key={app.id} className="border-b border-slate-100 dark:border-slate-800/20 hover:bg-slate-50/50 dark:hover:bg-slate-900/10 transition-colors">
               <td className="px-4 py-3 font-semibold text-slate-800 dark:text-slate-200">
                 <div className="flex items-center gap-2">
-                  <span>{app.legalName ?? '—'}</span>
+                  <span className="flex flex-col">
+                    <span>{app.legalName ?? '—'}</span>
+                    {app.tradeName && app.tradeName !== app.legalName && <span className="text-xs font-normal text-slate-500 dark:text-slate-400">{app.tradeName}</span>}
+                  </span>
                   {app.isIndependent && (
                     <span className="rounded-lg bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 text-[9px] font-extrabold text-indigo-600 dark:text-indigo-400 uppercase tracking-wider">
                       Independent
@@ -434,19 +438,42 @@ function PendingTab({ onError }: { onError: (m: string | null) => void }) {
                   )}
                 </div>
               </td>
-              <td className="px-4 py-3 font-mono text-xs text-slate-500 dark:text-slate-400">
-                {app.isIndependent ? <span className="text-slate-400 dark:text-slate-500 font-sans italic">N/A (Aadhaar Only)</span> : (app.gstin ?? '—')}
-              </td>
-              <td className="px-4 py-3 text-slate-500 dark:text-slate-400">{app.submittedAt ? new Date(app.submittedAt).toLocaleDateString() : '—'}</td>
               <td className="px-4 py-3">
-                <div className="flex justify-end gap-1.5">
-                  <Link to={`/admin/applications/${app.id}`} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-slate-700 dark:text-slate-350 hover:bg-slate-50 dark:hover:bg-slate-900 transition-colors">Review</Link>
-                  <button onClick={() => { setRejectId(app.id); setReason(''); }} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-2.5 py-1 text-xs font-semibold text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors">Reject</button>
+                <span className="block font-semibold text-slate-800 dark:text-slate-200">{app.repName ?? '—'}</span>
+                {app.repDesignation && <span className="block text-xs text-slate-500 dark:text-slate-400">{app.repDesignation}</span>}
+              </td>
+              <td className="px-4 py-3">
+                {app.repMobile ? <a href={`tel:${app.repMobile}`} className="block tabular-nums text-slate-800 hover:underline dark:text-slate-200">{app.repMobile}</a> : <span className="block text-slate-400">—</span>}
+                {(app.businessContactEmail ?? app.repEmail) && (
+                  <a href={`mailto:${app.businessContactEmail ?? app.repEmail}`} className="block text-xs text-slate-500 hover:underline dark:text-slate-400">{app.businessContactEmail ?? app.repEmail}</a>
+                )}
+              </td>
+              <td className="whitespace-nowrap px-4 py-3 text-slate-500 dark:text-slate-400">
+                {new Date(app.submittedAt ?? app.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
+              </td>
+              <td className="px-4 py-3">
+                {app.lifecycleState === 'APPROVED' || app.lifecycleState === 'COMMERCIAL_CONFIGURATION' ? (
+                  <span className="w-fit rounded-full bg-sky-50 px-2.5 py-0.5 text-xs font-bold text-sky-700 dark:bg-sky-950/40 dark:text-sky-400">
+                    {app.lifecycleState === 'APPROVED' ? 'Approved · set up terms' : 'Terms set · waiting for agreement'}
+                  </span>
+                ) : app.reviewChecklist?.SALES_VERIFIED ? (
+                  <span className="inline-flex flex-col">
+                    <span className="w-fit rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-bold text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400">{staffRole ? 'Approved · sent to admin' : 'Sales approved · needs your approval'}</span>
+                    <span className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">by {app.reviewChecklist.SALES_VERIFIED.byName ?? 'sales'}</span>
+                  </span>
+                ) : (
+                  <span className="w-fit rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-bold text-slate-600 dark:bg-slate-800 dark:text-slate-300">Waiting for sales approval</span>
+                )}
+              </td>
+              <td className="px-4 py-3">
+                <div className="flex justify-end gap-2">
+                  <Link to={`/admin/applications/${app.id}`} className="inline-flex h-10 items-center rounded-full bg-[var(--primary)] px-5 text-sm font-bold text-[var(--on-primary)] transition-colors hover:bg-[var(--primary-hover)]">Review</Link>
+                  {!staffRole && (app.lifecycleState === 'VERIFICATION' || app.lifecycleState === 'REVIEW') && <button onClick={() => { setRejectId(app.id); setReason(''); }} className="inline-flex h-10 items-center rounded-full border border-red-200 bg-white px-5 text-sm font-bold text-red-600 transition-colors hover:bg-red-50 dark:border-red-900/50 dark:bg-slate-950 dark:text-red-400 dark:hover:bg-red-950/20">Reject</button>}
                 </div>
               </td>
             </tr>
           ))}
-          {data?.items.length === 0 && <tr><td colSpan={4} className="px-4 py-6 text-center text-slate-400 dark:text-slate-500">No pending registrations.</td></tr>}
+          {data?.items.length === 0 && <tr><td colSpan={6} className="px-4 py-6 text-center text-slate-400 dark:text-slate-500">No pending registrations.</td></tr>}
         </tbody>
       </table>
 
@@ -477,128 +504,6 @@ function PendingTab({ onError }: { onError: (m: string | null) => void }) {
     </div>
     {data && <Pagination page={page} pageSize={data.pageSize} total={data.total} onPage={setPage} />}
     </>
-  );
-}
-
-const EMPTY: CreateAgencyInput = { legalName: '', gstin: '', pan: '', contactEmail: '', contactPhone: '', tier: 'A', isIndependent: false };
-
-function CreateAgencyForm({ onClose, onError }: { onClose: () => void; onError: (m: string | null) => void }) {
-  const queryClient = useQueryClient();
-  const [form, setForm] = useState<CreateAgencyInput>(EMPTY);
-  const [isIndependent, setIsIndependent] = useState(false);
-  const [registrationProof, setRegistrationProof] = useState<File | null>(null);
-  const [addressProof, setAddressProof] = useState<File | null>(null);
-  const { data: tiers } = useQuery({ queryKey: ['tiers'], queryFn: adminApi.listTiers });
-
-  const mutation = useMutation({
-    mutationFn: () => {
-      const fd = new FormData();
-      fd.append('legalName', form.legalName);
-      if (!isIndependent && form.gstin) {
-        fd.append('gstin', form.gstin);
-      }
-      fd.append('pan', form.pan);
-      fd.append('contactEmail', form.contactEmail);
-      fd.append('contactPhone', form.contactPhone);
-      fd.append('tier', form.tier);
-      fd.append('isIndependent', String(isIndependent));
-      if (registrationProof) {
-        fd.append('registrationProof', registrationProof);
-      }
-      if (addressProof) {
-        fd.append('addressProof', addressProof);
-      }
-      return adminApi.createAgency(fd);
-    },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['agencies'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-summary'] });
-      onClose();
-    },
-    onError: (e) => onError(extractError(e)),
-  });
-
-  const fields: { key: Exclude<keyof CreateAgencyInput, 'tier' | 'isIndependent'>; label: string; placeholder?: string }[] = [
-    { key: 'legalName', label: 'Legal name' },
-    ...(!isIndependent ? [{ key: 'gstin' as const, label: 'GSTIN', placeholder: '22AAAAA0000A1Z5' }] : []),
-    { key: 'pan', label: 'PAN', placeholder: 'AAAAA0000A' },
-    { key: 'contactEmail', label: 'Contact email' },
-    { key: 'contactPhone', label: 'Contact phone', placeholder: '10-digit mobile' },
-  ];
-
-  function submit(e: FormEvent) {
-    e.preventDefault();
-    onError(null);
-    mutation.mutate();
-  }
-
-  return (
-    <form onSubmit={submit} className="space-y-4">
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <label className="col-span-full flex items-center gap-2.5 mb-2.5 text-sm font-semibold text-slate-700 dark:text-slate-300 cursor-pointer select-none">
-          <input
-            type="checkbox"
-            checked={isIndependent}
-            onChange={(e) => setIsIndependent(e.target.checked)}
-            className="rounded border-slate-300 dark:border-slate-800 text-blue-600 focus:ring-blue-500 h-4 w-4 bg-white dark:bg-slate-950"
-          />
-          <span>Register as an Independent Agent (Aadhaar verification only, no GST required)</span>
-        </label>
-
-        {fields.map((f) => (
-          <label key={f.key} className="block text-sm space-y-1.5">
-            <span className="font-semibold text-slate-700 dark:text-slate-300">{f.label}</span>
-            <input
-              value={form[f.key] ?? ''}
-              placeholder={f.placeholder}
-              onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-              required
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white placeholder-slate-400 focus:border-blue-500 focus:ring-2 focus:ring-blue-500/20 outline-none transition-all"
-            />
-          </label>
-        ))}
-        <label className="block text-sm space-y-1.5">
-          <span className="font-semibold text-slate-700 dark:text-slate-300">Commercial Tier</span>
-          <select
-            value={form.tier}
-            onChange={(e) => setForm({ ...form, tier: e.target.value })}
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-800 bg-white dark:bg-slate-950 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:border-blue-500"
-            required
-          >
-            {tiers && Object.keys(tiers).map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-            {!tiers && <option value="A">A</option>}
-          </select>
-        </label>
-        <label className="block text-sm space-y-1.5">
-          <span className="font-semibold text-slate-700 dark:text-slate-300">GST Registration Proof</span>
-          <input
-            type="file"
-            accept="application/pdf,image/jpeg,image/png"
-            onChange={(e) => setRegistrationProof(e.target.files?.[0] || null)}
-            className="w-full text-xs text-slate-500 dark:text-slate-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-slate-100 dark:file:bg-slate-800 file:text-slate-700 dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-slate-700 transition-all cursor-pointer"
-          />
-        </label>
-        <label className="block text-sm space-y-1.5">
-          <span className="font-semibold text-slate-700 dark:text-slate-300">Address Proof</span>
-          <input
-            type="file"
-            accept="application/pdf,image/jpeg,image/png"
-            onChange={(e) => setAddressProof(e.target.files?.[0] || null)}
-            className="w-full text-xs text-slate-500 dark:text-slate-400 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-bold file:bg-slate-100 dark:file:bg-slate-800 file:text-slate-700 dark:file:text-slate-300 hover:file:bg-slate-200 dark:hover:file:bg-slate-700 transition-all cursor-pointer"
-          />
-        </label>
-      </div>
-      <div className="flex justify-end gap-2.5 pt-3 border-t border-slate-100 dark:border-slate-800/40">
-        <button type="button" onClick={onClose} className="rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-2 text-sm font-semibold text-slate-750 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 transition-colors">Cancel</button>
-        <button type="submit" disabled={mutation.isPending} className="rounded-lg bg-blue-600 hover:bg-blue-700 px-4 py-2 text-sm font-bold text-white shadow-xs active:scale-95 transition-all disabled:opacity-50">
-          {mutation.isPending ? 'Creating…' : 'Create agency'}
-        </button>
-      </div>
-    </form>
   );
 }
 

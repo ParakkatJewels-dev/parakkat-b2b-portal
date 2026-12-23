@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link } from '../../lib/router';
 import { AppShell } from '../../components/layout/AppShell';
-import { Badge, Button, DataTable, Field, Input, Modal, PageHeader, SearchInput, Stat, Toggle, Toolbar, type Column } from '../../components/ui/kit';
+import { Badge, Button, DataTable, Field, Modal, PageHeader, SearchInput, Stat, Toggle, Toolbar, type Column } from '../../components/ui/kit';
 import { Icons } from '../../components/layout/icons';
 import { CountUp } from '../../components/ui/CountUp';
 import * as agentsApi from '../../api/agents.api';
@@ -11,6 +11,33 @@ import * as adminApi from '../../api/admin.api';
 import { AgentCreditLimitsModal } from '../../shared/AgentCreditLimitsModal';
 import { AlertMessage } from '../../components/ui/AlertMessage';
 import { confirmDanger } from '../../lib/alerts';
+import { PhoneInput } from '../../shared/PhoneInput';
+import { StepModal } from '../StepModal';
+import { INDIAN_STATES, normaliseField, formatProblem } from '../../onboarding/validation';
+
+type AgentProfileKey = 'addressLine1' | 'addressLine2' | 'city' | 'state' | 'postalCode' | 'country' | 'website' | 'socialProfile' | 'pan' | 'referralSource' | 'preferredLanguage' | 'preferredChannel';
+
+/** Address & profile and proofs & preferences of a new agent: the same sections as the agency registration form. */
+/** The same outlined boxes as the Create agency form. */
+const AGENT_INPUT =
+  'h-11 w-full rounded-xl border border-[var(--field-border)] bg-[var(--card)] px-3.5 text-sm text-[var(--ink)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--ink)]';
+
+const AGENT_ADDRESS: { key: AgentProfileKey; label: string; placeholder?: string }[] = [
+  { key: 'addressLine1', label: 'Address line 1', placeholder: 'Building, street' },
+  { key: 'addressLine2', label: 'Address line 2', placeholder: 'Area, landmark' },
+  { key: 'city', label: 'City', placeholder: 'e.g. Kochi' },
+  { key: 'state', label: 'State' },
+  { key: 'postalCode', label: 'Postal code', placeholder: '6-digit PIN code' },
+  { key: 'country', label: 'Country', placeholder: 'India' },
+  { key: 'website', label: 'Website', placeholder: 'www.example.com' },
+  { key: 'socialProfile', label: 'Social media page', placeholder: 'Instagram or Facebook link' },
+];
+const AGENT_PROOFS: { key: AgentProfileKey; label: string; placeholder?: string }[] = [
+  { key: 'pan', label: 'PAN', placeholder: 'AAAAA0000A' },
+  { key: 'referralSource', label: 'How did they hear about Parakkat?', placeholder: 'e.g. our sales team, Instagram' },
+  { key: 'preferredLanguage', label: 'Preferred language', placeholder: 'e.g. English, Malayalam, Hindi' },
+  { key: 'preferredChannel', label: 'Best way to reach them' },
+];
 
 const PERM_LABELS: { key: keyof Permissions; label: string }[] = [
   { key: 'canBook', label: 'Book' },
@@ -244,7 +271,7 @@ function AgencyPicker({
         onFocus={() => { setOpen(true); setQuery(''); }}
         onBlur={() => setTimeout(() => setOpen(false), 150)}
         placeholder="Search agency by name or GSTIN…"
-        className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-sm text-slate-700 outline-none focus:border-blue-400"
+        className={AGENT_INPUT}
       />
       {open && (
         <div className="absolute z-20 mt-1 max-h-60 w-full overflow-auto rounded-lg border border-slate-200 bg-white">
@@ -273,54 +300,194 @@ function AgencyPicker({
 function CreateAgentSection({ onClose, onCreated }: { onClose: () => void; onCreated: (c: { email: string; password: string } | null) => void }) {
   const qc = useQueryClient();
   const { data: agencies } = useQuery({ queryKey: ['agencies', 'every'], queryFn: adminApi.listEveryAgency });
-  const [form, setForm] = useState({ name: '', email: '', agencyId: '' });
+  const [form, setForm] = useState({ name: '', email: '', agencyId: '', designation: '', phone: '', whatsapp: '' });
+  const [whatsappSame, setWhatsappSame] = useState(false);
+  const [profile, setProfile] = useState<Partial<Record<AgentProfileKey, string>>>({ country: 'India' });
+  const indian = !profile.country?.trim() || profile.country.trim().toLowerCase() === 'india';
+  const profileFields = { pan: profile.pan, postalCode: profile.postalCode, country: profile.country ?? '' };
+  const panProblem = profile.pan ? formatProblem('pan', profileFields) : null;
+  const postalProblem = profile.postalCode ? formatProblem('postalCode', profileFields) : null;
+  // Only the filled-in parts are saved, tidied the same way as on the registration form.
+  const profileToSave = Object.fromEntries(
+    Object.entries(profile)
+      .map(([k, v]) => [k, k === 'pan' || k === 'postalCode' ? normaliseField(k, profileFields) : (v ?? '').trim()])
+      .filter(([, v]) => v),
+  );
+  // Phones in the form the server stores (no +91 for India), and what is wrong with them.
+  const phone = normaliseField('repMobile', { repMobile: form.phone });
+  const whatsapp = normaliseField('whatsappNumber', { whatsappNumber: form.whatsapp });
+  const phoneProblem = form.phone ? formatProblem('repMobile', { repMobile: form.phone }) : null;
+  const whatsappProblem = form.whatsapp ? formatProblem('whatsappNumber', { whatsappNumber: form.whatsapp }) : null;
   const [perms, setPerms] = useState<Permissions>({ canBook: true, canCancel: false, canModify: false, canViewReports: false });
   const [error, setError] = useState<string | null>(null);
 
   const activeAgencies = (agencies ?? []).filter((a) => a.status === 'ACTIVE');
 
   const create = useMutation({
-    mutationFn: () => agentsApi.createAgent({ name: form.name, email: form.email, agencyId: form.agencyId, permissions: perms }),
+    mutationFn: () => agentsApi.createAgent({
+      name: form.name.trim(),
+      email: form.email.trim(),
+      agencyId: form.agencyId,
+      permissions: perms,
+      phone: phone || undefined,
+      whatsappNumber: whatsapp || undefined,
+      designation: form.designation.trim() || undefined,
+      profile: Object.keys(profileToSave).length > 0 ? profileToSave : undefined,
+    }),
     onSuccess: (r) => { qc.invalidateQueries({ queryKey: ['agents', 'all'] }); onCreated(r.tempPassword ? { email: r.agent.email, password: r.tempPassword } : null); },
     onError: (e) => setError(extractError(e)),
   });
 
+  const [step, setStep] = useState(0);
+  const emailOk = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.email.trim());
+
+  /** Checks this step, then moves on; the last step saves. */
+  function next() {
+    setError(null);
+    const wrong =
+      step === 0
+        ? [
+            !form.agencyId && 'Agency',
+            !form.name.trim() && 'Full name',
+            (!phone || phoneProblem) && 'Mobile',
+            whatsappProblem && 'WhatsApp',
+            !emailOk && 'Email',
+          ]
+        : step === 1
+          ? [postalProblem && 'Postal code']
+          : [panProblem && 'PAN'];
+    const names = wrong.filter(Boolean);
+    if (names.length > 0) {
+      setError(`Check ${names.length === 1 ? 'this field' : 'these fields'}: ${names.join(', ')}`);
+      return;
+    }
+    if (step < 2) setStep(step + 1);
+    else create.mutate();
+  }
+
+  const profileGrid = (list: typeof AGENT_ADDRESS) => (
+    <div className="grid gap-3 sm:grid-cols-2">
+        {list.map((f) => {
+          const value = profile[f.key] ?? '';
+          const set = (v: string) => setProfile((p) => ({ ...p, [f.key]: v }));
+          const problem = f.key === 'pan' ? panProblem : f.key === 'postalCode' ? postalProblem : null;
+          return (
+            <Field key={f.key} label={f.label}>
+              {f.key === 'state' && indian ? (
+                <select value={value} onChange={(e) => set(e.target.value)} className={AGENT_INPUT}>
+                  <option value="">Select a state</option>
+                  {INDIAN_STATES.map((st) => <option key={st} value={st}>{st}</option>)}
+                </select>
+              ) : f.key === 'preferredChannel' ? (
+                <select value={value} onChange={(e) => set(e.target.value)} className={AGENT_INPUT}>
+                  <option value="">Select</option>
+                  <option value="WHATSAPP">WhatsApp</option>
+                  <option value="PHONE">Phone call</option>
+                  <option value="EMAIL">Email</option>
+                </select>
+              ) : (
+                <input className={AGENT_INPUT}
+                  value={value}
+                  placeholder={f.placeholder}
+                  inputMode={f.key === 'postalCode' && indian ? 'numeric' : undefined}
+                  onChange={(e) => set(f.key === 'pan' ? e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 10) : f.key === 'postalCode' && indian ? e.target.value.replace(/\D/g, '').slice(0, 6) : e.target.value)}
+                />
+              )}
+              {problem && <span className="mt-1 block text-xs text-red-600">{problem}</span>}
+            </Field>
+          );
+        })}
+    </div>
+  );
+
   return (
-    <div className="mb-3 rounded-xl border border-blue-200 bg-white shadow-sm ring-1 ring-blue-100">
-      <div className="flex items-center justify-between border-b border-slate-100 px-4 py-3">
-        <h2 className="text-sm font-semibold text-slate-800">Create Agent</h2>
-        <button onClick={onClose} className="text-slate-400 hover:text-slate-700" aria-label="Close">✕</button>
-      </div>
-      <div className="p-4">
-        <AlertMessage message={error} onClose={() => setError(null)} />
-        <div className="grid gap-4 lg:grid-cols-2">
-          <div className="space-y-3">
-            <Field label="Agency">
+    <StepModal
+      title="Create agent"
+      steps={['Agency & contact', 'Address & profile', 'Proofs & permissions']}
+      step={step}
+      onClose={onClose}
+      onBack={() => { setError(null); setStep(step - 1); }}
+      onNext={next}
+      busy={create.isPending}
+      error={error}
+      onClearError={() => setError(null)}
+      submitLabel="Create agent"
+    >
+      {step === 0 && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="sm:col-span-2">
+            <Field label="Agency *">
               <AgencyPicker agencies={activeAgencies} value={form.agencyId} onChange={(id) => setForm({ ...form, agencyId: id })} />
             </Field>
-            <Field label="Full name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Agent name" /></Field>
-            <Field label="Email"><Input type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="agent@agency.com" /></Field>
+          </div>
+          <Field label="Full name *"><input className={AGENT_INPUT} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Agent name" /></Field>
+          <Field label="Designation (optional)"><input className={AGENT_INPUT} value={form.designation} onChange={(e) => setForm({ ...form, designation: e.target.value })} placeholder="e.g. Sales executive" /></Field>
+          <div>
+            <label htmlFor="new-agent-phone" className="mb-1.5 block text-sm text-[var(--ink)]">Mobile *</label>
+            <PhoneInput
+              id="new-agent-phone"
+              aria-invalid={!!phoneProblem}
+              className={AGENT_INPUT}
+              value={form.phone}
+              onChange={(v) => setForm((f) => ({ ...f, phone: v, whatsapp: whatsappSame ? v : f.whatsapp }))}
+              onBlur={() => undefined}
+            />
+            {phoneProblem && <p className="mt-1 text-xs text-red-600">{phoneProblem}</p>}
           </div>
           <div>
-            <div className="mb-1.5 text-xs font-medium text-slate-600">Permissions</div>
-            <div className="space-y-2 rounded-lg border border-slate-100 bg-slate-50 p-3">
+            <label htmlFor="new-agent-whatsapp" className="mb-1.5 block text-sm text-[var(--ink)]">WhatsApp (optional)</label>
+            <div className={whatsappSame ? 'pointer-events-none opacity-60' : ''}>
+              <PhoneInput
+                id="new-agent-whatsapp"
+                aria-invalid={!!whatsappProblem}
+                className={AGENT_INPUT}
+                value={form.whatsapp}
+                onChange={(v) => setForm((f) => ({ ...f, whatsapp: v }))}
+                onBlur={() => undefined}
+              />
+            </div>
+            <label className="mt-1.5 inline-flex cursor-pointer items-center gap-2 text-sm text-[var(--muted)]">
+              <input
+                type="checkbox"
+                checked={whatsappSame}
+                onChange={(e) => { setWhatsappSame(e.target.checked); setForm((f) => ({ ...f, whatsapp: e.target.checked ? f.phone : '' })); }}
+                className="h-4 w-4"
+              />
+              Same as mobile number
+            </label>
+            {whatsappProblem && <p className="mt-1 text-xs text-red-600">{whatsappProblem}</p>}
+          </div>
+          <div className="sm:col-span-2">
+            <Field label="Email (used to sign in) *"><input className={AGENT_INPUT} type="email" value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="agent@agency.com" /></Field>
+          </div>
+        </div>
+      )}
+      {step === 1 && (
+        <section>
+          <h3 className="mb-3 text-sm font-bold text-[var(--ink)]">Address & profile <span className="font-normal text-[var(--muted)]">(optional)</span></h3>
+          {profileGrid(AGENT_ADDRESS)}
+        </section>
+      )}
+      {step === 2 && (
+        <div className="space-y-5">
+          <section>
+            <h3 className="mb-3 text-sm font-bold text-[var(--ink)]">Proofs & preferences <span className="font-normal text-[var(--muted)]">(optional)</span></h3>
+            {profileGrid(AGENT_PROOFS)}
+          </section>
+          <section>
+            <h3 className="mb-2 text-sm font-bold text-[var(--ink)]">Permissions</h3>
+            <div className="space-y-2 rounded-xl bg-[var(--inner)] p-3">
               {PERM_LABELS.map((p) => (
                 <div key={p.key} className="flex items-center justify-between">
-                  <span className="text-sm text-slate-700">{p.label}</span>
+                  <span className="text-sm text-[var(--ink)]">{p.label}</span>
                   <Toggle checked={perms[p.key]} onChange={(v) => setPerms((prev) => ({ ...prev, [p.key]: v }))} />
                 </div>
               ))}
             </div>
-          </div>
+          </section>
         </div>
-        <div className="mt-4 flex justify-end gap-2 border-t border-slate-100 pt-3">
-          <Button onClick={onClose}>Cancel</Button>
-          <Button variant="primary" disabled={create.isPending || !form.name || !form.email || !form.agencyId} onClick={() => { setError(null); create.mutate(); }}>
-            {create.isPending ? 'Creating…' : 'Create agent'}
-          </Button>
-        </div>
-      </div>
-    </div>
+      )}
+    </StepModal>
   );
 }
 

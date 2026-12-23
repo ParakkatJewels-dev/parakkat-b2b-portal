@@ -98,6 +98,14 @@ onboardingRouter.post(
  *     tags: [Onboarding]
  */
 onboardingRouter.get(
+  '/applications/:id/summary.pdf',
+  onboardingActionLimiter,
+  validate({ params: applicationIdParamSchema }),
+  requireResumeToken,
+  asyncHandler(onboardingController.summaryPdf),
+);
+
+onboardingRouter.get(
   '/applications/:id/documents',
   onboardingActionLimiter,
   validate({ params: applicationIdParamSchema }),

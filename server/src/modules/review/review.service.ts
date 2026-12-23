@@ -30,6 +30,13 @@ const CHECKLIST_LABELS: Record<string, string> = {
   GENUINE_BUSINESS: 'genuine travel business',
 };
 
+/** A registration still in Verification moves to Review first, so it can be decided straight away. */
+async function toReview(applicationId: string, state: string | undefined, actor: Actor): Promise<void> {
+  if (state === 'VERIFICATION') {
+    await transitionApplication(applicationId, 'REVIEW', actor, { reason: 'Checked by hand' });
+  }
+}
+
 export async function approveApplication(applicationId: string, actor: Actor): Promise<void> {
   const application = await prisma.agencyApplication.findUnique({ where: { id: applicationId } });
   // Onboarding SOP §3: approve only once every check has been done and recorded.
@@ -37,6 +44,7 @@ export async function approveApplication(applicationId: string, actor: Actor): P
   if (open.length > 0) {
     throw ApiError.conflict(`Tick the review checklist first: ${open.map((i) => CHECKLIST_LABELS[i]).join(', ')}`);
   }
+  await toReview(applicationId, application?.lifecycleState, actor);
   await transitionApplication(applicationId, 'APPROVED', actor, {
     data: { decision: 'approved', decidedAt: new Date(), decidedById: actor.actorId },
     reason: 'Application approved',
@@ -53,6 +61,8 @@ export async function rejectApplication(
   reason: string,
   actor: Actor,
 ): Promise<void> {
+  const current = await prisma.agencyApplication.findUnique({ where: { id: applicationId }, select: { lifecycleState: true } });
+  await toReview(applicationId, current?.lifecycleState, actor);
   await transitionApplication(applicationId, 'REJECTED', actor, {
     data: {
       decision: 'rejected',
@@ -78,9 +88,10 @@ export async function requestResubmission(
 ): Promise<void> {
   const application = await prisma.agencyApplication.findUnique({ where: { id: applicationId } });
   if (!application) throw ApiError.notFound('Application not found');
-  if (application.lifecycleState !== 'REVIEW') {
-    throw ApiError.conflict('Re-submission can only be requested while in Review');
+  if (application.lifecycleState !== 'REVIEW' && application.lifecycleState !== 'VERIFICATION') {
+    throw ApiError.conflict('Re-submission can only be requested while the registration is being checked');
   }
+  await toReview(applicationId, application.lifecycleState, actor);
 
   // Flag any named documents for re-upload.
   if (req.documentIds && req.documentIds.length > 0) {

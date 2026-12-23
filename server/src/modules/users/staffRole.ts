@@ -62,12 +62,15 @@ const ALWAYS_OPEN = [/^\/api\/auth(\/|$)/, /^\/api\/users\/me$/, /^\/api\/notifi
 const ADMIN_ONLY = [/^\/api\/users(\/|$)/];
 const ADMIN_ONLY_CHANGES = [/^\/api\/settings(\/|$)/, /^\/api\/security(\/|$)/];
 const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
+/** Sales staff check registrations; approving, rejecting and setting them up stays with a full admin. */
+const FINAL_DECISION = /^\/api\/applications\/[^/]+\/(approve|reject|commercial-config|agreement\/send|activate)$/;
 
 /** Why this request is refused for sales staff, or null when it is allowed. */
 export function staffBlock(role: StaffRole, method: string, url: string): string | null {
   const path = url.split('?')[0].replace(/\/+$/, '');
   if (ALWAYS_OPEN.some((p) => p.test(path))) return null;
   if (ADMIN_ONLY.some((p) => p.test(path))) return 'Only an admin can manage users.';
+  if (FINAL_DECISION.test(path)) return 'Only an admin can give the final approval. Mark the registration verified instead.';
   if (role === 'SALES_EXECUTIVE' || READS.has(method.toUpperCase())) return null;
   if (ADMIN_ONLY_CHANGES.some((p) => p.test(path))) return 'Only an admin can change settings.';
   return null;

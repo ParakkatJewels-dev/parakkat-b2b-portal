@@ -207,7 +207,7 @@ export function AuthShell({ panelLabel, panel, notch, align = 'center', wide = f
         <ThemeToggle />
       </div>
 
-      <div className={`grid min-h-screen animate-fade-in ${wide ? 'lg:grid-cols-[2fr_3fr]' : 'lg:grid-cols-2'}`}>
+      <div className={`grid min-h-screen animate-fade-in ${wide ? 'lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]' : 'lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)]'}`}>
         <section
           aria-label={panelLabel}
           className={`sticky top-4 m-4 hidden h-[calc(100vh-2rem)] min-h-[560px] flex-col overflow-hidden rounded-[22px] bg-[#eef36b] lg:flex ${notch ? 'rounded-br-none' : ''}`}

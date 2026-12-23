@@ -2,6 +2,9 @@ import type { Request, Response } from 'express';
 import type { AgencyApplication } from '@prisma/client';
 import * as onboardingService from './onboarding.service';
 import { checkOnboardingAnomaly } from './anomaly';
+import { applicationNumber, renderApplicationSummary } from './applicationSummary';
+import { listApplicationDocuments } from '../documents/documents.service';
+import { ApiError } from '../../utils/apiError';
 
 /** Applicant-facing view of their own draft — strips the resume token hash. */
 function toApplicantView(application: AgencyApplication) {
@@ -40,4 +43,15 @@ export async function submitApplication(req: Request, res: Response): Promise<vo
     lifecycleState: submitted.lifecycleState,
     submittedAt: submitted.submittedAt,
   });
+}
+
+/** A PDF copy of the submitted registration, with its application number, for the agency's records. */
+export async function summaryPdf(req: Request, res: Response): Promise<void> {
+  const application = req.application!;
+  if (application.lifecycleState === 'DRAFT') throw ApiError.conflict('Submit the registration first');
+  const documents = await listApplicationDocuments(application.id);
+  const pdf = await renderApplicationSummary(application, documents);
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="${applicationNumber(application.id)}.pdf"`);
+  res.send(pdf);
 }

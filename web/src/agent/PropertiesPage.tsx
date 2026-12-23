@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import type { IconType } from 'react-icons';
-import { PiBabyDuotone, PiBedDuotone, PiBuildingsDuotone, PiDoorDuotone, PiKeyDuotone, PiUsersThreeDuotone } from 'react-icons/pi';
+import { PiBedDuotone, PiBuildingsDuotone, PiDoorDuotone, PiKeyDuotone } from 'react-icons/pi';
 import { ALL_TYPES, groupBySegment, roomsOfType } from '../admin/roomSegments';
 import * as bookingApi from '../api/booking.api';
 import type { BrowseRoom, CategoryRoom } from '../api/booking.api';
@@ -80,7 +80,6 @@ function CategoryCard({ room, onOpen }: { room: BrowseRoom; onOpen: () => void }
       </div>
       <div className="flex flex-1 flex-col p-5">
         <h4 className="text-lg font-semibold leading-snug">{room.roomTypeName}</h4>
-        {room.maxOccupancy > 0 && <Line icon={PiUsersThreeDuotone}>{room.guestsText ?? `Up to ${count(room.maxOccupancy, 'guest')}`}</Line>}
         {room.totalRooms != null && <Line icon={PiDoorDuotone}>{count(room.totalRooms, 'room')}</Line>}
         {/* The button's hit area covers the whole card, so clicking the photo works too. */}
         <div className="mt-auto pt-4">
@@ -88,18 +87,6 @@ function CategoryCard({ room, onOpen }: { room: BrowseRoom; onOpen: () => void }
         </div>
       </div>
     </li>
-  );
-}
-
-function Limit({ icon: Icon, label, value }: { icon: IconType; label: string; value: string | number }) {
-  return (
-    <div className="flex items-center gap-3 rounded-[16px] bg-[var(--inner)] p-3.5">
-      <Icon aria-hidden className="h-7 w-7 shrink-0 text-[var(--ink)]" />
-      <div className="flex min-w-0 flex-col-reverse">
-        <dt className="text-sm leading-snug text-[var(--muted)]">{label}</dt>
-        <dd className="text-2xl font-bold leading-tight tabular-nums text-[var(--ink)]">{value}</dd>
-      </div>
-    </div>
   );
 }
 
@@ -147,7 +134,6 @@ function UnitCard({ unit, room, shared, searched }: { unit: CategoryRoom; room: 
           </h4>
           <RoomTags ac={unit.ac} pets={unit.pets} />
         </div>
-        {room.guestsText && <Line icon={PiUsersThreeDuotone}>{room.guestsText}</Line>}
         <RoomView view={unit.view} />
         {own.length > 0 && <p className="mt-2 text-sm text-[var(--muted)]">{own.join(', ')}</p>}
         <div className="mt-auto space-y-2 pt-4">
@@ -188,10 +174,6 @@ function CategoryDetail({ room }: { room: BrowseRoom }) {
           </div>
           <Link to={`/book?category=${encodeURIComponent(roomKey(room.resortId, room.roomTypeId))}`} className={BUTTON}>Check dates and book</Link>
         </div>
-        <dl className="mt-6 grid grid-cols-1 gap-2.5 sm:grid-cols-2">
-          {room.maxOccupancy > 0 && <Limit icon={PiUsersThreeDuotone} label={room.guestsText ?? 'Max guests in a room'} value={room.maxOccupancy} />}
-          {!room.guestsText && room.maxChildren != null && <Limit icon={PiBabyDuotone} label="Max children in a room" value={room.maxChildren} />}
-        </dl>
         {shared.length > 0 && (
           <div className="mt-7">
             <h3 className="text-lg text-[var(--ink)]">{units.length > 1 ? 'Every room has' : 'This room has'}</h3>

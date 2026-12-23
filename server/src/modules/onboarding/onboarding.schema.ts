@@ -1,14 +1,31 @@
 import { z } from 'zod';
 
 // --- Field-level validators (Indian formats) ---
+const GST_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+/** The 15th character of a GSTIN is a check character worked out from the first 14 (GSTN's mod-36 rule). */
+export function gstinCheckChar(gstin: string): string {
+  let sum = 0;
+  for (let i = 0; i < 14; i++) {
+    const product = GST_CHARS.indexOf(gstin[i]) * (i % 2 ? 2 : 1);
+    sum += Math.floor(product / 36) + (product % 36);
+  }
+  return GST_CHARS[(36 - (sum % 36)) % 36];
+}
+/** The 4th letter of a PAN says who holds it: person, company, firm, trust and so on. */
+export const PAN_HOLDER_TYPES = 'PCHFATBLJG';
+const isGstStateCode = (code: string) => (Number(code) >= 1 && Number(code) <= 38) || code === '97';
+
+export const panSchema = z
+  .string()
+  .regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Invalid PAN format')
+  .refine((pan) => PAN_HOLDER_TYPES.includes(pan[3]), 'Invalid PAN: the 4th letter must be P, C, H, F, A, T, B, L, J or G');
+
 export const gstinSchema = z
   .string()
-  .regex(
-    /^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/,
-    'Invalid GSTIN format',
-  );
-
-export const panSchema = z.string().regex(/^[A-Z]{5}[0-9]{4}[A-Z]$/, 'Invalid PAN format');
+  .regex(/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/, 'Invalid GSTIN format')
+  .refine((g) => isGstStateCode(g.slice(0, 2)), 'Invalid GSTIN: the first 2 digits are not a state code')
+  .refine((g) => PAN_HOLDER_TYPES.includes(g[5]), 'Invalid GSTIN: the PAN inside it is not valid')
+  .refine((g) => gstinCheckChar(g) === g[14], 'Invalid GSTIN: the last character does not match. Check for a typing mistake');
 
 export const ifscSchema = z.string().regex(/^[A-Z]{4}0[A-Z0-9]{6}$/, 'Invalid IFSC format');
 
@@ -117,13 +134,10 @@ export type DraftInput = z.infer<typeof draftInputSchema>;
 
 /**
  * Submit: the quick registration of Onboarding SOP §1-2. Only who the agency is, who to talk to, and where it
- * is are needed. GSTIN, PAN and bank details are optional: a small agency without them is checked by hand,
- * never turned away. Aadhaar is not asked for.
+ * is are needed, plus the GSTIN and business PAN. Bank details stay optional. Aadhaar is not asked for.
  */
 export const submitApplicationSchema = draftFieldsSchema.partial().extend({
   legalName: draftFieldsSchema.shape.legalName,
-  tradeName: draftFieldsSchema.shape.tradeName,
-  whatsappNumber: draftFieldsSchema.shape.whatsappNumber,
   businessType: draftFieldsSchema.shape.businessType,
   repName: draftFieldsSchema.shape.repName,
   repMobile: draftFieldsSchema.shape.repMobile,
@@ -132,6 +146,8 @@ export const submitApplicationSchema = draftFieldsSchema.partial().extend({
   city: draftFieldsSchema.shape.city,
   state: draftFieldsSchema.shape.state,
   country: draftFieldsSchema.shape.country,
+  gstin: draftFieldsSchema.shape.gstin,
+  pan: draftFieldsSchema.shape.pan,
   privacyAccepted: z.literal(true, { errorMap: () => ({ message: 'Accept the privacy notice to submit' }) }),
 }).superRefine((data, ctx) => {
   checkPostalCode(data, ctx);

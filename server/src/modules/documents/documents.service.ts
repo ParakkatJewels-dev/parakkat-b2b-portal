@@ -37,6 +37,23 @@ export async function uploadApplicationDocument(input: UploadInput) {
     },
   });
 
+  // While the registration is still being filled in, a new file of a type replaces the earlier one.
+  const application = await prisma.agencyApplication.findUnique({
+    where: { id: input.applicationId },
+    select: { lifecycleState: true },
+  });
+  if (application?.lifecycleState === 'DRAFT') {
+    const older = await prisma.document.findMany({
+      where: { applicationId: input.applicationId, docType: input.docType, id: { not: document.id } },
+      select: { id: true, storageKey: true },
+    });
+    if (older.length > 0) {
+      await prisma.document.deleteMany({ where: { id: { in: older.map((d) => d.id) } } });
+      // Best effort: a file left in storage is harmless, a failed upload is not.
+      await Promise.all(older.map((d) => getStorage().delete(d.storageKey).catch(() => undefined)));
+    }
+  }
+
   await recordAuditLogSafe({
     entityType: 'Document',
     entityId: document.id,

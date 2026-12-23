@@ -40,9 +40,22 @@ function isGstStateCode(code: string): boolean {
   return (n >= 1 && n <= 38) || n === 97;
 }
 
+const GST_CHARS = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';
+/** The 15th character of a GSTIN is a check character worked out from the first 14 (same rule as the server). */
+function gstinCheckChar(gstin: string): string {
+  let sum = 0;
+  for (let i = 0; i < 14; i++) {
+    const product = GST_CHARS.indexOf(gstin[i]) * (i % 2 ? 2 : 1);
+    sum += Math.floor(product / 36) + (product % 36);
+  }
+  return GST_CHARS[(36 - (sum % 36)) % 36];
+}
+/** The 4th letter of a PAN says who holds it: P person, C company, F firm, and so on. */
+const PAN_HOLDER_TYPES = 'PCHFATBLJG';
+
 /** The holder's PAN, which is characters 3 to 12 of a GSTIN; undefined until the GSTIN is complete and valid. */
 export function panFromGstin(gstin: string): string | undefined {
-  return GSTIN.test(gstin) && isGstStateCode(gstin.slice(0, 2)) ? gstin.slice(2, 12) : undefined;
+  return GSTIN.test(gstin) && isGstStateCode(gstin.slice(0, 2)) && gstinCheckChar(gstin) === gstin[14] ? gstin.slice(2, 12) : undefined;
 }
 
 /** Most characters each field can hold. */
@@ -125,16 +138,32 @@ export function normaliseFields(fields: DraftFields): DraftFields {
   );
 }
 
+/**
+ * The fields as a step saves them. A field still half-typed or wrong (often a later step, such as the GSTIN)
+ * is left out rather than sent, so it cannot stop the current step from saving; its own step and Submit check it.
+ */
+export function draftFields(fields: DraftFields): DraftFields {
+  const normalised = normaliseFields(fields);
+  return Object.fromEntries(
+    Object.entries(normalised).map(([name, value]) =>
+      typeof value === 'string' && formatProblem(name as TextField, normalised) ? [name, ''] : [name, value],
+    ),
+  );
+}
+
 /** What is wrong with a filled-in field, or null when it is fine. Blank fields are reported by the form. */
 export function formatProblem(name: TextField, fields: DraftFields): string | null {
   const value = normaliseField(name, fields);
   if (value === '') return null;
   switch (name) {
     case 'pan':
-      return PAN.test(value) ? null : 'PAN must be 5 letters, 4 numbers and 1 letter, like ABCDE1234F';
+      if (!PAN.test(value)) return 'PAN must be 5 letters, 4 numbers and 1 letter, like ABCDE1234F';
+      return PAN_HOLDER_TYPES.includes(value[3]) ? null : 'The 4th letter of a PAN must be P, C, H, F, A, T, B, L, J or G';
     case 'gstin': {
-      if (!GSTIN.test(value)) return 'GSTIN must be 15 characters, like 22ABCDE1234F1Z5';
+      if (!GSTIN.test(value)) return 'GSTIN must be 15 characters, like 32AABCP1234C1Z9';
       if (!isGstStateCode(value.slice(0, 2))) return 'The first 2 numbers of the GSTIN are not a valid state code';
+      if (!PAN_HOLDER_TYPES.includes(value[5])) return 'The PAN inside this GSTIN is not valid (its 4th letter)';
+      if (gstinCheckChar(value) !== value[14]) return 'This GSTIN is not valid: the last character does not match. Check for a typing mistake';
       const pan = normaliseField('pan', fields);
       return PAN.test(pan) && panFromGstin(value) !== pan
         ? `This GSTIN contains the PAN ${panFromGstin(value)}. Correct the GSTIN, or enter that PAN below`

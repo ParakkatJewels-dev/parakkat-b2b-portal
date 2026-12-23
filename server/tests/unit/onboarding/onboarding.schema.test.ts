@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   draftInputSchema,
   gstinSchema,
+  panSchema,
   ifscSchema,
   mobileSchema,
   panSchema,
@@ -10,8 +11,13 @@ import {
 
 describe('onboarding field validators', () => {
   it('accepts a well-formed GSTIN and rejects malformed ones', () => {
-    expect(gstinSchema.safeParse('27AABCU9603R1ZM').success).toBe(true);
+    expect(gstinSchema.safeParse('27AABCU9603R1ZN').success).toBe(true);
     expect(gstinSchema.safeParse('not-a-gstin').success).toBe(false);
+    expect(gstinSchema.safeParse('27AAPFU0939F1ZV').success).toBe(true); // a real GSTIN
+    expect(gstinSchema.safeParse('27AAPFU0939F1ZW').success).toBe(false); // wrong check character
+    expect(gstinSchema.safeParse('99AAPFU0939F1ZV').success).toBe(false); // no such state
+    expect(panSchema.safeParse('AAPFU0939F').success).toBe(true);
+    expect(panSchema.safeParse('AAPXU0939F').success).toBe(false); // X is not a holder type
     expect(gstinSchema.safeParse('27AABCU9603R1Z').success).toBe(false); // too short
   });
 
@@ -92,7 +98,7 @@ describe('submitApplicationSchema (full)', () => {
     whatsappNumber: '9876543210',
     businessType: 'COMPANY',
     privacyAccepted: true,
-    gstin: '27AABCU9603R1ZM',
+    gstin: '27AABCU9603R1ZN',
     pan: 'AABCU9603R',
     addressLine1: '1 MG Road',
     city: 'Bengaluru',
@@ -133,7 +139,7 @@ describe('submitApplicationSchema (full)', () => {
     expect(submitApplicationSchema.safeParse({ ...complete, privacyAccepted: false }).success).toBe(false);
   });
 
-  it('accepts the quick registration: no GSTIN, PAN, Aadhaar or bank details (Onboarding SOP §1-3)', () => {
+  it('needs the GSTIN and PAN, but no Aadhaar or bank details', () => {
     const quick = {
       legalName: 'Hill Trails',
       tradeName: 'Hill Trails',
@@ -149,7 +155,9 @@ describe('submitApplicationSchema (full)', () => {
       country: 'India',
       privacyAccepted: true,
     };
-    expect(submitApplicationSchema.safeParse(quick).success).toBe(true);
+    expect(submitApplicationSchema.safeParse(quick).success).toBe(false);
+    expect(submitApplicationSchema.safeParse({ ...quick, gstin: '27AABCU9603R1ZN' }).success).toBe(false);
+    expect(submitApplicationSchema.safeParse({ ...quick, gstin: '27AABCU9603R1ZN', pan: 'AABCU9603R' }).success).toBe(true);
   });
 
   it('takes the booking estimate and rejects unknown segments', () => {

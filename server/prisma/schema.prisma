@@ -205,6 +205,12 @@ model User {
   status       UserStatus @default(ACTIVE)
   // Display name (agents/sub-users); optional for legacy rows.
   name         String?
+  // An agent's own contact details, given when the resort's staff create the agent.
+  phone          String?
+  whatsappNumber String?
+  designation    String?
+  // The agent's address, links, proofs and contact preferences (agentProfileSchema in agents.schema.ts).
+  profile        Json?
 
   // Sub-agent capability flags (AGENT role). AGENCY/ADMIN are implicitly full-access.
   canBook        Boolean @default(true)

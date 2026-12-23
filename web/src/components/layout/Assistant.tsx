@@ -90,7 +90,7 @@ export function AssistantPanel() {
             <PiTrash aria-hidden className="h-5 w-5" />
           </button>
         )}
-        <button type="button" aria-label="Close the assistant" title="Close" onClick={() => setOpen(false)} className={roundButton}>
+        <button type="button" aria-label="Close the assistant" title="Close" onClick={() => setOpen(false)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[#d93036] font-bold text-[#fff] transition-colors hover:bg-[#b9262c]">
           <PiX aria-hidden className="h-5 w-5" />
         </button>
       </header>

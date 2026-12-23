@@ -4,6 +4,9 @@ export interface Agent {
   id: string;
   name: string | null;
   email: string;
+  phone?: string | null;
+  whatsappNumber?: string | null;
+  designation?: string | null;
   status: 'ACTIVE' | 'SUSPENDED';
   canBook: boolean;
   canCancel: boolean;
@@ -66,6 +69,10 @@ export interface CreateAgentInput {
   password?: string;
   agencyId?: string;
   permissions?: Partial<Permissions>;
+  phone?: string;
+  whatsappNumber?: string;
+  designation?: string;
+  profile?: Record<string, string>;
 }
 
 export async function createAgent(input: CreateAgentInput): Promise<{ agent: Agent; tempPassword?: string }> {

@@ -140,6 +140,23 @@ async function assertNoDuplicate(
   }
 }
 
+/** Plain names for the fields a submission can miss, for the message the applicant sees. */
+const FIELD_LABELS: Record<string, string> = {
+  legalName: 'Legal business name',
+  businessType: 'Business type',
+  repName: 'Owner / contact name',
+  repMobile: 'Mobile',
+  businessContactEmail: 'Email',
+  addressLine1: 'Address line 1',
+  city: 'City',
+  state: 'State',
+  postalCode: 'Postal code',
+  country: 'Country',
+  gstin: 'GSTIN',
+  pan: 'Business PAN',
+  privacyAccepted: 'Privacy notice',
+};
+
 export async function submitApplication(
   application: AgencyApplication,
 ): Promise<AgencyApplication> {
@@ -152,6 +169,7 @@ export async function submitApplication(
   const parsed = submitApplicationSchema.safeParse({
     legalName: application.legalName ?? undefined,
     tradeName: application.tradeName ?? undefined,
+    whatsappNumber: application.whatsappNumber ?? undefined,
     businessType: application.businessType ?? undefined,
     privacyAccepted: !!application.privacyAcceptedAt,
     gstin: application.gstin ?? undefined,
@@ -176,7 +194,8 @@ export async function submitApplication(
   });
 
   if (!parsed.success) {
-    throw ApiError.badRequest('Application is incomplete or invalid', parsed.error);
+    const fields = [...new Set(parsed.error.issues.map((i) => String(i.path[0] ?? '')))].filter(Boolean);
+    throw ApiError.badRequest(`Please fill in or correct: ${fields.map((f) => FIELD_LABELS[f] ?? f).join(', ')}`, parsed.error);
   }
 
   await assertNoDuplicate(application.id, parsed.data.gstin, parsed.data.pan);

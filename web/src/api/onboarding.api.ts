@@ -67,6 +67,7 @@ export async function uploadDocument(
   resumeToken: string,
   docType: DocType,
   file: File,
+  onProgress?: (percent: number) => void,
 ): Promise<DocumentSummary> {
   const form = new FormData();
   form.append('docType', docType);
@@ -74,7 +75,10 @@ export async function uploadDocument(
   const res = await publicClient.post(
     `/onboarding/applications/${applicationId}/documents`,
     form,
-    { headers: { 'x-resume-token': resumeToken } },
+    {
+      headers: { 'x-resume-token': resumeToken },
+      onUploadProgress: (e) => onProgress?.(e.total ? Math.round((e.loaded / e.total) * 100) : 0),
+    },
   );
   return res.data;
 }
@@ -88,4 +92,18 @@ export async function listDocuments(
     tokenHeader(resumeToken),
   );
   return res.data;
+}
+
+/** Downloads the PDF copy of a submitted registration, named after its application number. */
+export async function downloadSummary(applicationId: string, resumeToken: string, fileName: string): Promise<void> {
+  const res = await publicClient.get(`/onboarding/applications/${applicationId}/summary.pdf`, {
+    ...tokenHeader(resumeToken),
+    responseType: 'blob',
+  });
+  const url = URL.createObjectURL(res.data as Blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(url);
 }

@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query';
 import * as authApi from '../../api/auth.api';
 import * as dashboardApi from '../../api/dashboard.api';
 import { useAuth } from '../../hooks/useAuth';
+import { usePendingRegistrations } from '../../hooks/usePendingRegistrations';
 import { startNewSessionSlot } from '../../store/sessionSlot';
 import { isSessionSharedWithOtherTabs } from '../../store/sessionTabs';
 import { Icons, type IconName } from './icons';
@@ -20,7 +21,7 @@ export interface NavNode {
   label: string;
   to?: string;
   icon?: IconName;
-  badge?: 'ekyc';
+  badge?: 'ekyc' | 'registrations';
   children?: NavNode[];
 }
 
@@ -45,7 +46,7 @@ const NAV_GROUPS: Record<string, NavGroup[]> = {
     {
       category: 'Agencies & Agents',
       items: [
-        { label: 'Agency Management', icon: 'agencies', to: '/admin/agencies' },
+        { label: 'Agency Management', icon: 'agencies', to: '/admin/agencies', badge: 'registrations' },
         { label: 'Agent Management', icon: 'agents', to: '/admin/agents' },
       ],
     },
@@ -66,20 +67,8 @@ const NAV_GROUPS: Record<string, NavGroup[]> = {
         { label: 'Channel Inventory', icon: 'resorts', to: '/admin/inventory' },
       ],
     },
-    {
-      category: 'Operations',
-      items: [
-        { label: 'Booking Management', icon: 'bookings', to: '/admin/bookings' },
-        { label: 'eKYC & Documents', icon: 'shield', badge: 'ekyc', to: '/applications' },
-      ],
-    },
-    {
-      category: 'Finance & Analytics',
-      items: [
-        { label: 'Finance & Ledger', icon: 'finance', to: '/admin/finance' },
-        { label: 'Reports & Analytics', icon: 'reports', to: '/reports' },
-      ],
-    },
+    // Hidden for now at the resort's request: Operations (Booking Management, eKYC & Documents)
+    // and Finance & Analytics (Finance & Ledger, Reports & Analytics). Their pages still work by address.
     {
       category: 'System Configuration',
       items: [
@@ -370,6 +359,14 @@ export function AppShell({ children, title: _title, onBack }: { children: ReactN
     refetchOnWindowFocus: false,
   });
   const ekycCount = summary?.approvals?.ekycPending ?? 0;
+  const registrationCount = usePendingRegistrations();
+  /** The number shown beside a link; a group shows the total of its links. */
+  function badgeCount(node: NavNode): number {
+    if (node.children) return node.children.reduce((sum, c) => sum + badgeCount(c), 0);
+    if (node.badge === 'ekyc') return ekycCount;
+    if (node.badge === 'registrations') return registrationCount;
+    return 0;
+  }
 
   // --- Active-route detection (query-aware for tab/action leaves) ---
   const activePath = location.pathname;
@@ -447,7 +444,8 @@ export function AppShell({ children, title: _title, onBack }: { children: ReactN
   function renderNode(node: NavNode, parentId: string, depth: number): ReactNode {
     const id = nodeId(node.label, parentId);
     const Icon = node.icon ? Icons[node.icon] : null;
-    const showBadge = node.badge === 'ekyc' && ekycCount > 0;
+    const count = badgeCount(node);
+    const showBadge = count > 0;
 
     if (node.children) {
       const isOpen = open.has(id);
@@ -457,7 +455,7 @@ export function AppShell({ children, title: _title, onBack }: { children: ReactN
           <button onClick={() => toggleOpen(id)} aria-expanded={isOpen} className={`${navItemBase} w-full ${active ? 'font-medium' : ''} ${navIdle}`}>
             {Icon ? <Icon className={`h-[22px] w-[22px] shrink-0 ${BOLD_ICON}`} /> : <span className="w-1" />}
             <span className="flex-1 truncate text-left font-semibold">{node.label}</span>
-            {showBadge && <span className="text-xs tabular-nums text-[var(--muted)]">{ekycCount}</span>}
+            {showBadge && <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#d93036] px-1.5 text-[11px] font-bold tabular-nums text-white">{count}</span>}
             <Icons.chevronDown className={`h-3.5 w-3.5 shrink-0 ${BOLD_ICON} text-[var(--muted)] transition-transform ${isOpen ? '' : '-rotate-90'}`} />
           </button>
           {isOpen && (
@@ -485,7 +483,7 @@ export function AppShell({ children, title: _title, onBack }: { children: ReactN
         )}
         <span className="flex-1 truncate font-semibold">{node.label}</span>
         {showBadge && (
-          <span className={`text-xs tabular-nums ${active ? 'opacity-80' : 'text-[var(--muted)]'}`}>{ekycCount}</span>
+          <span className="flex h-5 min-w-5 items-center justify-center rounded-full bg-[#d93036] px-1.5 text-[11px] font-bold tabular-nums text-white">{count}</span>
         )}
       </Link>
     );

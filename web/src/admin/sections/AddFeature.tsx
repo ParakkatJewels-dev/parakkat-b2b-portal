@@ -62,7 +62,7 @@ export function AddFeature({ text, onText, existing, onAdd }: { text: string; on
         <button type="button" aria-label="Add this feature" disabled={!text.trim()} onClick={add} className={`${round} bg-[var(--primary)] text-[var(--on-primary)] disabled:opacity-40`}>
           <PiPlusBold aria-hidden className="h-4 w-4" />
         </button>
-        <button type="button" aria-label="Close the input" onClick={close} className={`${round} text-[var(--ink)] hover:bg-[var(--line)]`}>
+        <button type="button" aria-label="Close the input" onClick={close} className={`${round} bg-[#d93036] font-bold text-[#fff] transition-colors hover:bg-[#b9262c]`}>
           <PiXBold aria-hidden className="h-3.5 w-3.5" />
         </button>
       </div>

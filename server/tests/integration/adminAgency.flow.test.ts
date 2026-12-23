@@ -33,7 +33,7 @@ describe('Admin Direct Agency Creation Flow (D7 Exception)', () => {
 
     const input = {
       legalName: 'Direct Travel Solutions Ltd',
-      gstin: '27AABCU9603R1ZM',
+      gstin: '27AABCU9603R1ZN',
       pan: 'AABCU9603R',
       contactEmail: 'admin@directtravel.example',
       contactPhone: '9876543210',
@@ -86,7 +86,7 @@ describe('Admin Direct Agency Creation Flow (D7 Exception)', () => {
 
     const input = {
       legalName: 'Invalid Agency Ltd',
-      gstin: '27AABCU9603R1ZM',
+      gstin: '27AABCU9603R1ZN',
       pan: 'AABCU9603R',
       contactEmail: 'invalid@directtravel.example',
       contactPhone: '9876543210',
@@ -107,7 +107,7 @@ describe('Admin Direct Agency Creation Flow (D7 Exception)', () => {
     // First create the agency with Tier A
     const input = {
       legalName: 'Update Travel Solutions Ltd',
-      gstin: '27AABCU9603R1ZM',
+      gstin: '27AABCU9603R1ZN',
       pan: 'AABCU9603R',
       contactEmail: 'update@directtravel.example',
       contactPhone: '9876543210',
