@@ -20,11 +20,17 @@ export interface ResolvedTerms {
  * optional overrides. Invariant (§9): a PREPAY agency always has an effective
  * credit limit of ₹0, regardless of any override.
  */
+/**
+ * Credit is switched off for now: every agency is prepaid, whatever its tier says.
+ * Set this to true to bring back credit terms from the tier presets and overrides.
+ */
+export const CREDIT_ENABLED = false;
+
 export function resolveCommercialTerms(
   preset: TierPreset,
   overrides: CommercialOverrides = {},
 ): ResolvedTerms {
-  const paymentMode = overrides.paymentMode ?? preset.paymentMode;
+  const paymentMode = CREDIT_ENABLED ? (overrides.paymentMode ?? preset.paymentMode) : 'PREPAY';
   const creditLimit =
     paymentMode === 'PREPAY' ? 0 : (overrides.creditLimit ?? preset.creditLimit);
   return {

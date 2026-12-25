@@ -120,10 +120,10 @@ export function IntegrationsPage() {
       />
 
       <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Live providers" value={liveCount} tone="green" hint="Production mode and credentialed" />
-        <Stat label="Sandbox / mock" value={sandboxCount} tone="amber" hint="Configured away from live mode" />
-        <Stat label="Needs attention" value={attentionCount} tone={attentionCount > 0 ? 'red' : 'slate'} hint="Live providers missing secrets" />
-        <Stat label="Disabled" value={disabledCount} tone="slate" hint="Providers not enabled" />
+        <Stat label="Live providers" value={liveCount} loading={integrationsQ.isLoading} tone="green" hint="Production mode and credentialed" />
+        <Stat label="Sandbox / mock" value={sandboxCount} loading={integrationsQ.isLoading} tone="amber" hint="Configured away from live mode" />
+        <Stat label="Needs attention" value={attentionCount} loading={integrationsQ.isLoading} tone={attentionCount > 0 ? 'red' : 'slate'} hint="Live providers missing secrets" />
+        <Stat label="Disabled" value={disabledCount} loading={integrationsQ.isLoading} tone="slate" hint="Providers not enabled" />
       </div>
 
       {attentionCount > 0 && (

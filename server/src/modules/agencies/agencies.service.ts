@@ -1,3 +1,4 @@
+import { documentStorageKey } from '../../lib/storageKey';
 import type { ActorRole, Prisma } from '@prisma/client';
 import crypto from 'node:crypto';
 import { getStorage } from '../../lib/storage';
@@ -48,11 +49,16 @@ export interface CreateAgencyInput {
   referralSource?: string;
   preferredLanguage?: string;
   preferredChannel?: string;
+  /** Business potential (SOP §4), as on the registration form. */
+  potential?: Record<string, unknown>;
 }
 
 export interface AgencyDocsInput {
   registrationProof?: { buffer: Buffer; originalname: string; mimetype: string };
   addressProof?: { buffer: Buffer; originalname: string; mimetype: string };
+  otherProof?: { buffer: Buffer; originalname: string; mimetype: string };
+  /** Every uploaded file with its type, when several were sent. */
+  all?: { docType: 'REGISTRATION_PROOF' | 'ADDRESS_PROOF' | 'OTHER'; buffer: Buffer; originalname: string; mimetype: string }[];
 }
 
 /**
@@ -149,7 +155,7 @@ export async function createAgency(
     if (docs.registrationProof) {
       const file = docs.registrationProof;
       const checksum = crypto.createHash('sha256').update(file.buffer).digest('hex');
-      const storageKey = `applications/${app.id}/${crypto.randomUUID()}-${file.originalname}`;
+      const storageKey = documentStorageKey('applications', app.id, file.originalname);
       await getStorage().put(storageKey, file.buffer, file.mimetype);
       await tx.document.create({
         data: {
@@ -169,7 +175,7 @@ export async function createAgency(
     if (docs.addressProof) {
       const file = docs.addressProof;
       const checksum = crypto.createHash('sha256').update(file.buffer).digest('hex');
-      const storageKey = `applications/${app.id}/${crypto.randomUUID()}-${file.originalname}`;
+      const storageKey = documentStorageKey('applications', app.id, file.originalname);
       await getStorage().put(storageKey, file.buffer, file.mimetype);
       await tx.document.create({
         data: {
@@ -301,7 +307,12 @@ export async function listAgencies(params: ListAgenciesParams) {
     ...(text && { OR: [{ legalName: text }, { gstin: text }, { contactEmail: text }, { contactPhone: text }] }),
   };
   const [items, total] = await Promise.all([
-    prisma.agency.findMany({ where, ...pageSlice(params), orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }),
+    prisma.agency.findMany({
+      where,
+      ...pageSlice(params),
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      include: { application: { select: { tradeName: true, repName: true, repDesignation: true } } },
+    }),
     prisma.agency.count({ where }),
   ]);
   return { items, total, page, pageSize };
@@ -393,6 +404,23 @@ export async function getAgencyDetail(id: string) {
           canModify: true,
           canViewReports: true,
           createdAt: true,
+          phone: true,
+          designation: true,
+        },
+      },
+      // The registration it came from: address, representative, profile and the documents uploaded there.
+      application: {
+        select: {
+          tradeName: true, businessType: true, yearEstablished: true, website: true, socialProfile: true,
+          googleProfile: true, branches: true, referralSource: true, preferredLanguage: true, preferredChannel: true,
+          whatsappNumber: true, businessContactEmail: true, businessContactPhone: true,
+          addressLine1: true, addressLine2: true, city: true, state: true, postalCode: true, country: true,
+          repName: true, repDesignation: true, repEmail: true, repMobile: true,
+          potential: true, reviewChecklist: true, submittedAt: true, privacyAcceptedAt: true, contactConsent: true, decidedAt: true, lifecycleState: true,
+          documents: {
+            orderBy: { uploadedAt: 'desc' },
+            select: { id: true, docType: true, status: true, fileName: true, uploadedAt: true },
+          },
         },
       },
       documents: {
@@ -439,7 +467,25 @@ export async function getAgencyDetail(id: string) {
     ? await prisma.user.findUnique({ where: { id: agency.relationshipManagerId }, select: { id: true, name: true, email: true } })
     : null;
 
-  return { ...agency, stats, monitoring: await agencyMonitoring(id), relationshipManager };
+  // One list of documents, whether uploaded at registration or added to the agency later.
+  const { application, ...rest } = agency;
+  const seen = new Set(agency.documents.map((d) => d.id));
+  const documents = [...agency.documents, ...(application?.documents ?? []).filter((d) => !seen.has(d.id))];
+  const checklist = (application?.reviewChecklist ?? {}) as {
+    TIER?: { tier: string; byName: string | null; at: string } | null;
+    SALES_VERIFIED?: { byName: string | null; at: string } | null;
+  };
+  const profile = application
+    ? {
+        ...application,
+        documents: undefined,
+        reviewChecklist: undefined,
+        chosenTier: checklist.TIER ?? null,
+        salesVerified: checklist.SALES_VERIFIED ?? null,
+      }
+    : null;
+
+  return { ...rest, documents, profile, stats, monitoring: await agencyMonitoring(id), relationshipManager };
 }
 
 /** Booking states that never became a stay: left out of room nights and revenue. */

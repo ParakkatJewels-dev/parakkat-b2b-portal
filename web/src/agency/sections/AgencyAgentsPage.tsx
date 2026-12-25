@@ -1,6 +1,6 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Link } from '../../lib/router';
+import { Link, useSearchParams } from '../../lib/router';
 import { AppShell } from '../../components/layout/AppShell';
 import { Icons } from '../../components/layout/icons';
 import { AgentCreditLimitsModal } from '../../shared/AgentCreditLimitsModal';
@@ -35,7 +35,12 @@ const lift = 'transition duration-200 hover:-translate-y-0.5 hover:shadow-md';
 export function AgencyAgentsPage() {
   const qc = useQueryClient();
   const { data: agents = [], isLoading } = useQuery({ queryKey: ['agents'], queryFn: agentsApi.listAgents });
-  const [q, setQ] = useState('');
+  const [params] = useSearchParams();
+  const [q, setQ] = useState(params.get('search') ?? '');
+  useEffect(() => {
+    const s = params.get('search');
+    if (s != null) setQ(s);
+  }, [params]);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<Agent | null>(null);
   const [credential, setCredential] = useState<{ email: string; password: string } | null>(null);
@@ -107,7 +112,7 @@ export function AgencyAgentsPage() {
               setMenuPos({ top: rect.bottom + 4, right: window.innerWidth - rect.right });
               setActiveMenuId(activeMenuId === a.id ? null : a.id);
             }}
-            className="flex h-8 w-8 items-center justify-center rounded-lg border border-[var(--field-border)] text-[var(--ink)] transition-colors hover:bg-[var(--inner)]"
+            className="flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ink)] transition-colors hover:bg-[var(--inner)]"
           >
             <Icons.dots className="h-4 w-4" />
           </button>
@@ -169,10 +174,10 @@ export function AgencyAgentsPage() {
       <AlertMessage message={error} onClose={() => setError(null)} />
 
       <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Agents" value={<CountUp to={agents.length} />} tone="blue" className={lift} />
-        <Stat label="Active" value={<CountUp to={agents.filter((a) => a.status === 'ACTIVE').length} />} tone="green" className={lift} />
-        <Stat label="Disabled" value={<CountUp to={agents.filter((a) => a.status === 'SUSPENDED').length} />} tone="slate" className={lift} />
-        <Stat label="Bookings (all)" value={<CountUp to={agents.reduce((s, a) => s + a.bookings, 0)} />} tone="violet" className={lift} />
+        <Stat label="Agents" value={<CountUp to={agents.length} />} loading={isLoading} tone="blue" className={lift} />
+        <Stat label="Active" value={<CountUp to={agents.filter((a) => a.status === 'ACTIVE').length} />} loading={isLoading} tone="green" className={lift} />
+        <Stat label="Disabled" value={<CountUp to={agents.filter((a) => a.status === 'SUSPENDED').length} />} loading={isLoading} tone="slate" className={lift} />
+        <Stat label="Bookings (all)" value={<CountUp to={agents.reduce((s, a) => s + a.bookings, 0)} />} loading={isLoading} tone="violet" className={lift} />
       </div>
 
       <Toolbar><SearchInput value={q} onChange={setQ} placeholder="Search agents…" /></Toolbar>

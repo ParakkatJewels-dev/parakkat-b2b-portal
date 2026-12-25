@@ -79,6 +79,15 @@ catalogRouter.get(
  *     summary: Photos and videos of a room, or of a room type, for the guest it is shared with — PUBLIC, no prices
  *     tags: [Catalog]
  */
+/**
+ * @openapi
+ * /catalog/showcase:
+ *   get:
+ *     summary: The properties, photos and room categories for the public landing page — PUBLIC, no prices
+ *     tags: [Catalog]
+ */
+catalogRouter.get('/showcase', asyncHandler(catalogController.showcase));
+
 catalogRouter.get(
   '/shared-room',
   validate({ query: z.object({ resortId: z.string().min(1).max(100), roomTypeId: z.string().min(1).max(100), room: z.string().min(1).max(20).optional() }) }),

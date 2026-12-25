@@ -46,10 +46,10 @@ export function CrsPage() {
       />
 
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Total events" value={counts.total} tone="blue" />
-        <Stat label="Sent" value={counts.sent} tone="green" />
-        <Stat label="Pending" value={counts.pending} tone="amber" />
-        <Stat label="Failed" value={counts.failed} tone="red" />
+        <Stat label="Total events" value={counts.total} loading={isLoading} tone="blue" />
+        <Stat label="Sent" value={counts.sent} loading={isLoading} tone="green" />
+        <Stat label="Pending" value={counts.pending} loading={isLoading} tone="amber" />
+        <Stat label="Failed" value={counts.failed} loading={isLoading} tone="red" />
       </div>
 
       {recon && (

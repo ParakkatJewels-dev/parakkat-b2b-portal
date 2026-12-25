@@ -876,7 +876,7 @@ export async function listGuests(agencyId: string, agentId?: string): Promise<{ 
 
 /** Admin-wide booking list across all agencies (read-only oversight). */
 export async function listAllBookings(query: ListBookingsQuery) {
-  const { rows, ...rest } = await bookingsPage({}, query);
+  const { rows, ...rest } = await bookingsPage(query.agencyId ? { agencyId: query.agencyId } : {}, query);
   return { items: rows.map(({ agency, ...b }) => ({ ...b, agencyName: agency.legalName })), ...rest };
 }
 

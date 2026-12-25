@@ -75,7 +75,7 @@ export interface CreateAgentInput {
   profile?: Record<string, string>;
 }
 
-export async function createAgent(input: CreateAgentInput): Promise<{ agent: Agent; tempPassword?: string }> {
+export async function createAgent(input: CreateAgentInput): Promise<{ agent: Agent; tempPassword?: string; emailSent?: boolean }> {
   return (await httpClient.post('/agents', input)).data;
 }
 
@@ -87,8 +87,9 @@ export async function setAgentStatus(id: string, status: 'ACTIVE' | 'SUSPENDED')
   return (await httpClient.post(`/agents/${id}/status`, { status })).data;
 }
 
-export async function resetAgentPassword(id: string): Promise<{ tempPassword: string }> {
-  return (await httpClient.post(`/agents/${id}/reset-password`)).data;
+/** A new password (the one given, or a generated one), emailed to the agent. */
+export async function resetAgentPassword(id: string, password?: string): Promise<{ tempPassword: string; emailSent?: boolean }> {
+  return (await httpClient.post(`/agents/${id}/reset-password`, password ? { password } : {})).data;
 }
 
 export async function forceLogoutAgent(id: string): Promise<{ ok: boolean }> {

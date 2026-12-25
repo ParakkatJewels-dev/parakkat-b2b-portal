@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
-import { PiPencilSimpleDuotone } from 'react-icons/pi';
+import { HiPencil } from 'react-icons/hi2';
 import { AppShell } from '../../components/layout/AppShell';
 import { Button, PageHeader } from '../../components/ui/kit';
 import { Icons } from '../../components/layout/icons';
@@ -11,7 +11,7 @@ import { MapLink } from '../../shared/MapLink';
 import { Photo } from '../../shared/Photo';
 import { propertyPhotos } from '../property';
 
-function PropertyCard({ resort, onOpen, onEdit }: { resort: CatalogResort; onOpen: () => void; onEdit: () => void }) {
+export function PropertyCard({ resort, onOpen, onEdit }: { resort: CatalogResort; onOpen: () => void; onEdit: () => void }) {
   const { name, location, map, description, features = [], rooms } = resort;
   const [photo] = propertyPhotos(resort);
   const total = rooms.every((r) => r.totalRooms != null) ? rooms.reduce((sum, r) => sum + r.totalRooms!, 0) : null;
@@ -49,7 +49,7 @@ function PropertyCard({ resort, onOpen, onEdit }: { resort: CatalogResort; onOpe
             {rooms.length === 0 ? 'View property' : 'View categories'}
           </Button>
           <Button className="min-h-11 justify-center !text-base !font-bold" aria-label={`Edit property, ${name}`} onClick={onEdit}>
-            <PiPencilSimpleDuotone aria-hidden className="h-5 w-5" />
+            <HiPencil aria-hidden className="h-5 w-5" />
             Edit property
           </Button>
         </div>
@@ -72,7 +72,7 @@ export function ResortsPage() {
         subtitle="Your properties, their details, categories and rooms."
         actions={
           <Button variant="primary" onClick={() => navigate('/admin/quick-booking')}>
-            <Icons.bookings className="h-4 w-4" />
+            <Icons.quickBooking className="h-4 w-4" />
             Quick booking
           </Button>
         }

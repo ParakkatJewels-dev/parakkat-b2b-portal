@@ -8,13 +8,13 @@ import {
   PiCalendarDotsDuotone,
   PiDoorDuotone,
   PiImagesDuotone,
-  PiPencilSimpleDuotone,
   PiPlusBold,
   PiSparkleDuotone,
   PiUserDuotone,
   PiUsersDuotone,
   PiUsersThreeDuotone,
 } from 'react-icons/pi';
+import { HiPencil } from 'react-icons/hi2';
 import { AppShell } from '../../components/layout/AppShell';
 import { Badge, Button, PageHeader } from '../../components/ui/kit';
 import { CategorySkeleton, HeaderSkeleton, PhotoCardsSkeleton, PropertySkeleton, SeasonsSkeleton } from '../../components/ui/PageSkeletons';
@@ -74,7 +74,7 @@ function PropertyCard({ resort, onPhotos, onSeasons }: { resort: CatalogResort; 
         {resort.images.length > 0 ? 'Edit property photos' : 'Add property photos'}
       </Button>
       <Button className="min-h-11 w-full justify-center sm:w-auto" onClick={() => navigate(`/admin/resorts/${encodeURIComponent(resort.id)}/edit`)}>
-        <PiPencilSimpleDuotone aria-hidden className="h-[18px] w-[18px]" />
+        <HiPencil aria-hidden className="h-[18px] w-[18px]" />
         Edit property
       </Button>
     </PropertyOverview>
@@ -265,7 +265,7 @@ function UnitCards({ resortId, room, units: all, loading, shared, onAdd }: { res
             {limited && <Button className="min-h-11" onClick={() => setParams({ room: room.roomTypeId }, { replace: true })}>Show all rooms</Button>}
             {onAdd && all.length > 0 && (
               <Button className="min-h-11" onClick={() => setEditingFacts(true)}>
-                <PiPencilSimpleDuotone aria-hidden className="h-[18px] w-[18px]" />
+                <HiPencil aria-hidden className="h-[18px] w-[18px]" />
                 AC, view and pets
               </Button>
             )}
@@ -588,8 +588,8 @@ export function PropertyRoomsPage() {
             <div className="space-y-3">
               <PropertyCard resort={resort} onPhotos={() => setEditing({ roomTypeId: null })} onSeasons={data.canAddRooms ? () => setParams({ view: 'seasons' }) : undefined} />
               {/* Equal side columns keep the heading in the centre whether or not the button is there. */}
-              <div className="grid items-center justify-items-center gap-3 pt-4 sm:grid-cols-[1fr_auto_1fr]">
-                <h2 className="text-[34px] leading-tight text-[var(--ink)] sm:col-start-2">Categories</h2>
+              <div className="flex items-center justify-between gap-3 pt-4 sm:grid sm:grid-cols-[1fr_auto_1fr] sm:justify-items-center">
+                <h2 className="text-2xl font-bold leading-tight text-[var(--ink)] sm:col-start-2 sm:text-[34px] sm:font-normal">Categories</h2>
                 {data.canAddRooms && (
                   <div className="sm:justify-self-end">
                     <AddButton onClick={() => setAdding('category')}>Add category</AddButton>

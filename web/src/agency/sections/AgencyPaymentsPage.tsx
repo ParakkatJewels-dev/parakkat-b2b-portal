@@ -27,7 +27,7 @@ export function AgencyPaymentsPage() {
   const [viewing, setViewing] = useState<Invoice | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const { data: balance } = useQuery({ queryKey: ['balance'], queryFn: dashboardApi.getBalance });
+  const { data: balance, isLoading: balanceLoading } = useQuery({ queryKey: ['balance'], queryFn: dashboardApi.getBalance });
   const [page, setPage] = usePage();
   const invoicesPage = (n: number) => ({ queryKey: ['invoices', n], queryFn: () => dashboardApi.listInvoices(n) });
   const { data: invoices, isLoading, isError, isPlaceholderData, refetch } = useQuery({
@@ -112,10 +112,10 @@ export function AgencyPaymentsPage() {
 
       {/* Credit dashboard (live) */}
       <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Credit Limit" value={balance ? <CountUp to={balance.creditLimit} format={inr} /> : '—'} tone="blue" />
-        <Stat label="Available Credit" value={balance ? <CountUp to={balance.available} format={inr} /> : '—'} tone="green" />
-        <Stat label="Used Credit" value={balance ? <CountUp to={used} format={inr} /> : '—'} tone="amber" />
-        <Stat label="Outstanding" value={balance ? <CountUp to={balance.outstanding} format={inr} /> : '—'} tone="red" />
+        <Stat label="Credit Limit" value={balance ? <CountUp to={balance.creditLimit} format={inr} /> : '—'} loading={balanceLoading} tone="blue" />
+        <Stat label="Available Credit" value={balance ? <CountUp to={balance.available} format={inr} /> : '—'} loading={balanceLoading} tone="green" />
+        <Stat label="Used Credit" value={balance ? <CountUp to={used} format={inr} /> : '—'} loading={balanceLoading} tone="amber" />
+        <Stat label="Outstanding" value={balance ? <CountUp to={balance.outstanding} format={inr} /> : '—'} loading={balanceLoading} tone="red" />
       </div>
       {balance && (
         <div className="mb-4 rounded-xl border border-slate-200 bg-white p-4">

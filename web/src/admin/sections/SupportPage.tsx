@@ -40,10 +40,10 @@ export function SupportPage() {
       <PageHeader title="Support" subtitle="Agency support tickets — respond, add internal notes and manage status." />
 
       <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Open" value={count('OPEN')} tone="red" />
-        <Stat label="Pending" value={count('PENDING')} tone="amber" />
-        <Stat label="Resolved" value={count('RESOLVED')} tone="green" />
-        <Stat label="High priority" value={tickets.filter((t) => t.priority === 'HIGH').length} tone="violet" />
+        <Stat label="Open" value={count('OPEN')} loading={isLoading} tone="red" />
+        <Stat label="Pending" value={count('PENDING')} loading={isLoading} tone="amber" />
+        <Stat label="Resolved" value={count('RESOLVED')} loading={isLoading} tone="green" />
+        <Stat label="High priority" value={tickets.filter((t) => t.priority === 'HIGH').length} loading={isLoading} tone="violet" />
       </div>
 
       <Toolbar>

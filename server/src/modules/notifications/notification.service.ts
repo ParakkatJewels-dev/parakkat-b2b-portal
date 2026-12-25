@@ -7,6 +7,7 @@ import { getWhatsApp } from '../../lib/whatsapp';
 import { logger } from '../../lib/logger';
 import { maskTail } from '../../utils/mask';
 import { recordAuditLogSafe } from '../audit/audit.service';
+import { broadcast } from '../../lib/realtime';
 import { type NotificationPayload, renderNotification } from './templates';
 
 export interface Recipient {
@@ -38,7 +39,8 @@ function maskEmail(email: string): string {
  * audit record intentionally omits the message body so sensitive content
  * (e.g. a temporary password) is never persisted to the log.
  */
-export async function deliverNotification(job: NotificationJob): Promise<void> {
+/** Sends the message and returns the channels it actually went out on (an email in console mode is only logged). */
+export async function deliverNotification(job: NotificationJob): Promise<string[]> {
   const rendered = renderNotification(job.payload);
   const channels: string[] = [];
 
@@ -50,7 +52,8 @@ export async function deliverNotification(job: NotificationJob): Promise<void> {
         html: rendered.html,
         text: rendered.text,
       });
-      channels.push('email');
+      // In console mode the email is only printed to the server log: it is not delivered.
+      if (env.MAILER_PROVIDER !== 'console') channels.push('email');
     } catch (err) {
       logger.error('Notification email failed', {
         event: job.payload.event,
@@ -96,6 +99,7 @@ export async function deliverNotification(job: NotificationJob): Promise<void> {
       to: job.recipient.email ? maskEmail(job.recipient.email) : null,
     },
   });
+  return channels;
 }
 
 /**
@@ -135,10 +139,83 @@ async function resolveTarget(ref: EntityRef): Promise<{ audience: NotificationAu
     }
     case 'AgencyApplication':
     case 'Application':
-      // Onboarding/pipeline events surface to portal admins.
-      return { audience: 'ADMIN', agencyId: null };
+      // These messages are written for the applicant; staff get their own
+      // wording through addToInbox at the point where the event happens.
+      return null;
     default:
       return null;
+  }
+}
+
+/** Events that staff should also see in their own bell, with the agency's name in front. */
+const STAFF_COPY = new Set<NotificationPayload['event']>([
+  'BOOKING_CONFIRMED',
+  'BOOKING_CANCELLED',
+  'BOOKING_PENDING_CONFIRMATION',
+  'BOOKING_CONFIRMATION_FAILED',
+  'NO_SHOW_RECORDED',
+  'PAYMENT_RECEIVED',
+  'PAYMENT_CHARGEBACK',
+  'AGENCY_SUSPENDED',
+  'AGENCY_REACTIVATED',
+]);
+
+export interface InboxItem {
+  audience: NotificationAudience;
+  agencyId?: string | null;
+  event: string;
+  title: string;
+  body: string;
+  entityType?: string | null;
+  entityId?: string | null;
+}
+
+/** A short line for staff, written about the agency rather than to it. */
+function staffLine(p: NotificationPayload): string {
+  switch (p.event) {
+    case 'BOOKING_CONFIRMED':
+      return `${p.rooms} room(s) at ${p.resortName}, check-in ${p.checkIn.slice(0, 10)}.`;
+    case 'BOOKING_CANCELLED':
+      return `Booking at ${p.resortName} cancelled.${p.reason ? ` Reason: ${p.reason}.` : ''}`;
+    case 'BOOKING_PENDING_CONFIRMATION':
+      return `Booking at ${p.resortName} is waiting for the property's confirmation.`;
+    case 'BOOKING_CONFIRMATION_FAILED':
+      return `Booking at ${p.resortName} could not be confirmed. Please follow up.`;
+    case 'NO_SHOW_RECORDED':
+      return `No-show at ${p.resortName}, check-in ${p.checkIn.slice(0, 10)}.`;
+    case 'PAYMENT_RECEIVED':
+      return `Paid ₹${p.amount.toLocaleString('en-IN')} against invoice ${p.number}.`;
+    case 'PAYMENT_CHARGEBACK':
+      return `₹${p.amount.toLocaleString('en-IN')} on ${p.number} was reversed. Reason: ${p.reason}.`;
+    case 'AGENCY_SUSPENDED':
+      return 'The agency was marked inactive.';
+    case 'AGENCY_REACTIVATED':
+      return 'The agency was marked active again.';
+    default:
+      return renderNotification(p).subject;
+  }
+}
+
+/** Puts one item straight into an in-app inbox (the bell). Never throws into the caller. */
+export async function addToInbox(item: InboxItem): Promise<void> {
+  try {
+    await prisma.notification.create({
+      data: {
+        audience: item.audience,
+        agencyId: item.agencyId ?? null,
+        event: item.event,
+        title: item.title.slice(0, 200),
+        body: item.body.slice(0, 1000),
+        entityType: item.entityType ?? null,
+        entityId: item.entityId ?? null,
+      },
+    });
+    await broadcast(['notifications'], { agencyId: item.agencyId ?? null });
+  } catch (err) {
+    logger.error('Adding to the notification inbox failed', {
+      event: item.event,
+      error: err instanceof Error ? err.message : String(err),
+    });
   }
 }
 
@@ -159,6 +236,18 @@ async function persistNotification(payload: NotificationPayload, ref: EntityRef)
         entityId: ref.entityId,
       },
     });
+    await broadcast(['notifications'], { agencyId: target.agencyId });
+    if (target.audience === 'AGENCY' && target.agencyId && STAFF_COPY.has(payload.event)) {
+      const agency = await prisma.agency.findUnique({ where: { id: target.agencyId }, select: { legalName: true } });
+      await addToInbox({
+        audience: 'ADMIN',
+        event: payload.event,
+        title: `${agency?.legalName ?? 'Agency'} · ${rendered.subject}`,
+        body: staffLine(payload),
+        entityType: ref.entityType,
+        entityId: ref.entityId,
+      });
+    }
   } catch (err) {
     logger.error('Persisting notification to inbox failed', {
       event: payload.event,
@@ -172,9 +261,12 @@ export interface NotificationActor {
   agencyId: string | null;
 }
 
+/** Messages written to the applicant. Older ones reached the staff inbox by mistake, so staff never see them. */
+const APPLICANT_EVENTS = ['REGISTRATION_RECEIVED', 'VERIFICATION_STARTED', 'APPLICATION_APPROVED', 'APPLICATION_REJECTED', 'RESUBMISSION_REQUESTED', 'AGREEMENT_ESIGN_REQUEST', 'AGENCY_ACTIVATED', 'AGENCY_WELCOME', 'AGENT_LOGIN'];
+
 function inboxWhere(actor: NotificationActor) {
   return actor.role === 'ADMIN' || actor.role === 'VERIFIER'
-    ? { audience: 'ADMIN' as NotificationAudience }
+    ? { audience: 'ADMIN' as NotificationAudience, event: { notIn: APPLICANT_EVENTS } }
     : { audience: 'AGENCY' as NotificationAudience, agencyId: actor.agencyId ?? '__none__' };
 }
 

@@ -3,7 +3,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { AppShell } from '../../components/layout/AppShell';
 import { Badge, Button, DataTable, Field, Input, PageHeader, Select, inr, type Column } from '../../components/ui/kit';
 import { Loading } from '../../components/ui/PageSkeletons';
-import { SkeletonTable } from '../../components/ui/Skeleton';
+import { Skeleton, SkeletonTable } from '../../components/ui/Skeleton';
 import * as pricingApi from '../../api/pricing.api';
 import type { AxisRatesRoom, RatePlan } from '../../api/pricing.api';
 import { Link } from '../../lib/router';
@@ -52,7 +52,17 @@ export function PricingPage() {
           Rates could not be loaded. <button type="button" onClick={() => refetch()} className="underline underline-offset-2">Try again</button>
         </p>
       ) : isLoading ? (
-        <Loading label="Loading prices"><SkeletonTable rows={8} cols={6} /></Loading>
+        <Loading label="Loading prices">
+          <div className="hidden md:block"><SkeletonTable rows={8} cols={6} /></div>
+          <div className="space-y-3 md:hidden">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="space-y-3 rounded-[20px] bg-[var(--surface)] p-4">
+                <div className="flex items-center justify-between gap-3"><Skeleton className="h-5 w-2/5" /><Skeleton className="h-8 w-16 rounded-full" /></div>
+                <Skeleton className="h-24 w-full rounded-xl" />
+              </div>
+            ))}
+          </div>
+        </Loading>
       ) : data?.rateCard ? (
         <RateCardTable card={data.rateCard} isToday={data.rateCard.date === todayStr()} />
       ) : (

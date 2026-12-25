@@ -58,3 +58,42 @@ export async function setUserStatus(id: string, status: 'ACTIVE' | 'SUSPENDED'):
 export async function deleteUser(id: string): Promise<void> {
   await httpClient.delete(`/users/${id}`);
 }
+
+export type ActivityCategory = 'SIGN_IN' | 'USERS' | 'AGENCIES' | 'REGISTRATIONS' | 'BOOKINGS' | 'FINANCE' | 'PROPERTIES' | 'SETTINGS' | 'SYSTEM';
+export type ActivityRole = UserRole | 'APPLICANT' | 'SYSTEM';
+/** A role filter: every role, plus SALES for both sales roles together. */
+export type ActivityRoleFilter = ActivityRole | 'SALES';
+
+/** One line of the Activity Log, already in plain words. */
+export interface ActivityEntry {
+  id: string;
+  at: string;
+  event: string;
+  label: string;
+  /** What exactly was done: which check, which tier, which file, the reason. */
+  detail: string | null;
+  category: ActivityCategory;
+  tone: 'green' | 'red' | 'amber' | 'blue' | 'slate' | 'violet' | 'sky';
+  actor: { id: string; name: string | null; email: string } | null;
+  role: ActivityRole;
+  /** What it was done to; null when it is about the person themselves, like signing in. */
+  target: { type: string; name: string | null; ref: string } | null;
+}
+
+export interface ActivityList extends Paged<ActivityEntry> {
+  summary: { today: number; signInsToday: number; failedToday: number; salesToday: number };
+}
+
+export interface ActivityQuery {
+  page: number;
+  search?: string;
+  userId?: string;
+  role?: ActivityRoleFilter;
+  category?: ActivityCategory;
+  from?: string;
+  to?: string;
+}
+
+export async function listActivity(query: ActivityQuery): Promise<ActivityList> {
+  return (await httpClient.get('/users/activity', { params: query })).data;
+}

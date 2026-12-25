@@ -1,3 +1,4 @@
+import { fixUploadName } from '../lib/storageKey';
 import type { NextFunction, Request, Response } from 'express';
 import multer from 'multer';
 import { env } from '../config/env';
@@ -10,6 +11,7 @@ const multerSingle = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: env.MAX_UPLOAD_BYTES, files: 1 },
   fileFilter: (_req, file, cb) => {
+    file.originalname = fixUploadName(file.originalname);
     if (ALLOWED_MIME_TYPES.includes(file.mimetype)) {
       cb(null, true);
     } else {
@@ -22,6 +24,7 @@ const multerFields = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: env.MAX_UPLOAD_BYTES },
   fileFilter: (_req, file, cb) => {
+    file.originalname = fixUploadName(file.originalname);
     if (ALLOWED_MIME_TYPES.includes(file.mimetype)) {
       cb(null, true);
     } else {
@@ -29,8 +32,10 @@ const multerFields = multer({
     }
   },
 }).fields([
-  { name: 'registrationProof', maxCount: 1 },
-  { name: 'addressProof', maxCount: 1 },
+  // Several files of each kind may be uploaded at once.
+  { name: 'registrationProof', maxCount: 10 },
+  { name: 'addressProof', maxCount: 10 },
+  { name: 'otherProof', maxCount: 10 },
 ]);
 
 const multerImage = multer({

@@ -9,6 +9,7 @@ import * as dashboardApi from '../api/dashboard.api';
 import { SkeletonStats, SkeletonChart, SkeletonTable } from '../components/ui/Skeleton';
 import { CreditByPropertyCard } from './CreditByPropertyCard';
 import { formatDateRange } from '../shared/format';
+import { MobileHome } from '../shared/MobileHome';
 
 const QUICK_ACTIONS = [
   { label: 'New Booking', to: '/book', primary: true },
@@ -27,7 +28,7 @@ export function AgencyDashboard() {
 
   return (
     <AppShell title="Dashboard">
-      <PageHeader title="Dashboard" subtitle="Your bookings, spending and credit at a glance." />
+      <div className="hidden md:block"><PageHeader title="Dashboard" subtitle="Your bookings, spending and credit at a glance." /></div>
       {isLoading && (
         <div role="status" aria-label="Loading dashboard" className="space-y-6">
           <SkeletonStats count={4} />
@@ -40,8 +41,9 @@ export function AgencyDashboard() {
       )}
       {isError && <p className="text-sm text-red-600">Failed to load dashboard.</p>}
 
+      {data && <MobileHome data={data} bookingsPath="/agency/bookings" />}
       {data && (
-        <div className="space-y-6">
+        <div className="hidden space-y-6 md:block">
           <div className="flex flex-wrap gap-2">
             {QUICK_ACTIONS.map((a) => (
               <Link

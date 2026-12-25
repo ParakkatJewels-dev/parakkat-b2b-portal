@@ -25,6 +25,7 @@ import { CountryPicker } from '../shared/CountryPicker';
 import { PhoneInput } from '../shared/PhoneInput';
 import { countryByName } from '../shared/countries';
 import { keepCaret } from '../shared/keepCaret';
+import { PROOF_KINDS, labelledFile, splitProofName } from '../shared/proofKinds';
 import {
   INDIAN_STATES,
   acceptTyping,
@@ -64,7 +65,7 @@ const STEPS: StepDef[] = [
       { name: 'repName', label: 'Owner / authorised contact', placeholder: 'Full name' },
       { name: 'repDesignation', label: 'Designation', optional: true, placeholder: 'e.g. Director' },
       { name: 'repMobile', label: 'Mobile' },
-      { name: 'whatsappNumber', label: 'WhatsApp', optional: true },
+      { name: 'whatsappNumber', label: 'WhatsApp' },
       { name: 'businessContactEmail', label: 'Email', type: 'email', placeholder: 'contact@yourcompany.com' },
     ],
   },
@@ -93,8 +94,9 @@ const STEPS: StepDef[] = [
     num: 4,
     title: 'Proofs & Submit',
     fields: [
-      { name: 'gstin', label: 'GSTIN', placeholder: '32AABCP1234C1Z9' },
-      { name: 'pan', label: 'Business PAN', placeholder: 'AAAAA0000A' },
+      // SOP §3: GSTIN only if GST registered, PAN where applicable; a business proof is always needed.
+      { name: 'gstin', label: 'GSTIN', optional: true, placeholder: 'If GST registered' },
+      { name: 'pan', label: 'Business PAN', optional: true, placeholder: 'AAAAA0000A' },
       { name: 'referralSource', label: 'How did you hear about Parakkat?', optional: true, placeholder: 'e.g. a friend, Instagram, our sales team' },
       { name: 'preferredLanguage', label: 'Preferred language', optional: true, placeholder: 'e.g. English, Malayalam, Hindi' },
       { name: 'preferredChannel', label: 'Best way to reach you', optional: true },
@@ -151,6 +153,8 @@ const DOC_TYPES: { value: DocType; label: string }[] = [
   { value: 'ADDRESS_PROOF', label: 'Address proof' },
   { value: 'OTHER', label: 'Other document' },
 ];
+const docLabel = (doc: { fileName: string | null; docType: DocType }) =>
+  splitProofName(doc.fileName).kind ?? DOC_TYPES.find((d) => d.value === doc.docType)?.label ?? doc.docType.replace(/_/g, ' ').toLowerCase();
 
 /** Small uppercase heading used for the sections of the form. */
 // Larger type than the shared sign-in form, for this long registration form only.
@@ -236,7 +240,9 @@ export function RegisterPage() {
       .getDraft(session.applicationId, session.resumeToken)
       .then((res) => {
         if (res.application.lifecycleState !== 'DRAFT') {
-          navigate('/onboarding/status');
+          // Already submitted: Register starts a new, empty form. Its status is checked from the sign-in page.
+          clearResumeSession();
+          setSession(null);
           return;
         }
         const { id: _id, lifecycleState: _s, submittedAt: _sub, ...rest } = res.application;
@@ -395,8 +401,7 @@ export function RegisterPage() {
     setCurrentStep((prev) => Math.max(prev - 1, 1));
   }
 
-  // Submitting needs the must-fill fields and the privacy tick. Proof documents help, but are not required:
-  // the team asks for them during verification if they are needed (Onboarding SOP §2-3).
+  // Submitting needs the must-fill fields, at least one business proof and the privacy tick.
   const problemFields = STEPS.flatMap((s) => s.fields).filter((field) => problemWith(field, fields));
   const thisYear = new Date().getFullYear();
   const yearProblem =
@@ -408,9 +413,11 @@ export function RegisterPage() {
       ? 'Correct the year established to submit.'
       : problemFields.length > 0
       ? `Fill in or correct ${problemFields.map((f) => f.label).join(', ')} to submit.`
-      : !fields.privacyAccepted
-        ? 'Accept the privacy notice to submit.'
-        : null;
+      : documents.length === 0
+        ? 'Upload a business proof to submit.'
+        : !fields.privacyAccepted
+          ? 'Accept the privacy notice to submit.'
+          : null;
 
   async function submit(): Promise<void> {
     if (!session || submitBlocker) return;
@@ -428,41 +435,62 @@ export function RegisterPage() {
     }
   }
 
-  const [docType, setDocType] = useState<DocType>(DOC_TYPES[0].value);
+  const [docType, setDocType] = useState<string>(PROOF_KINDS[0].value);
+  const [customDoc, setCustomDoc] = useState('');
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [uploading, setUploading] = useState<string | null>(null);
   const [progress, setProgress] = useState(0);
   // The file just finished, shown as "Uploaded" for a moment so the user sees it is fully done.
   const [justUploaded, setJustUploaded] = useState<string | null>(null);
 
-  // One file per document type: the newest replaces the earlier one (the server removes the old file too).
-  const latestDocuments = documents
-    .slice()
-    .sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime())
-    .filter((doc, i, all) => all.findIndex((d) => d.docType === doc.docType) === i);
+  // Every uploaded file, newest first.
+  const latestDocuments = documents.slice().sort((a, b) => new Date(b.uploadedAt).getTime() - new Date(a.uploadedAt).getTime());
+  const [removing, setRemoving] = useState<string | null>(null);
 
-  // The file goes up as soon as it is chosen, so it shows in the list straight away.
+  async function removeDocument(id: string): Promise<void> {
+    if (!session) return;
+    setRemoving(id);
+    setUploadError(null);
+    try {
+      await onboardingApi.deleteDocument(session.applicationId, session.resumeToken, id);
+      setDocuments((all) => all.filter((d) => d.id !== id));
+    } catch (err) {
+      setUploadError(extractError(err));
+    } finally {
+      setRemoving(null);
+    }
+  }
+
+  // Files go up as soon as they are chosen (several at once is fine), so they show in the list straight away.
   async function uploadFile(input: HTMLInputElement): Promise<void> {
-    const file = input.files?.[0];
+    const picked = Array.from(input.files ?? []);
     input.value = '';
-    if (!file || !session) return;
-    if (file.size > 10 * 1024 * 1024) {
-      setUploadError('This file is larger than 10 MB. Choose a smaller file.');
+    if (picked.length === 0 || !session) return;
+    const tooBig = picked.filter((f) => f.size > 10 * 1024 * 1024);
+    const files = picked.filter((f) => f.size <= 10 * 1024 * 1024).slice(0, Math.max(0, 20 - documents.length));
+    setUploadError(tooBig.length ? `${tooBig.map((f) => f.name).join(', ')}: larger than 10 MB, not uploaded.` : null);
+    if (files.length === 0) {
+      if (!tooBig.length) setUploadError('You can add up to 20 files. Remove one to add another.');
       return;
     }
-    setUploadError(null);
     setJustUploaded(null);
-    setProgress(0);
-    setUploading(file.name);
+    const kind = PROOF_KINDS.find((k) => k.value === docType) ?? PROOF_KINDS[PROOF_KINDS.length - 1];
     try {
-      await onboardingApi.uploadDocument(session.applicationId, session.resumeToken, docType, file, (p) => setProgress(Math.min(p, 99)));
+      for (const [i, file] of files.entries()) {
+        setProgress(0);
+        setUploading(files.length > 1 ? `${file.name} (${i + 1} of ${files.length})` : file.name);
+        await onboardingApi.uploadDocument(session.applicationId, session.resumeToken, kind.docType, labelledFile(file, kind.value, customDoc), (p) => setProgress(Math.min(p, 99)));
+      }
       setProgress(100);
       const res = await onboardingApi.listDocuments(session.applicationId, session.resumeToken);
       setDocuments(res.documents);
-      setJustUploaded(file.name);
-      setTimeout(() => setJustUploaded((name) => (name === file.name ? null : name)), 4000);
+      const done = files.length > 1 ? `${files.length} files` : files[0].name;
+      setJustUploaded(done);
+      setTimeout(() => setJustUploaded((name) => (name === done ? null : name)), 4000);
     } catch (err) {
       setUploadError(extractError(err));
+      const res = await onboardingApi.listDocuments(session.applicationId, session.resumeToken).catch(() => null);
+      if (res) setDocuments(res.documents);
     } finally {
       setUploading(null);
     }
@@ -824,28 +852,39 @@ export function RegisterPage() {
                   <div className="space-y-1">
                     <h3 className={sectionHeadingClass}>
                       Business proof
-                      <FieldMark optional />
+                      <FieldMark />
                     </h3>
-                    <p className={`text-sm ${mutedTextClass}`}>GST certificate or any business proof. PDF, JPG or PNG, up to 10 MB.</p>
+                    <p className={`text-sm ${mutedTextClass}`}>Upload at least one: GST certificate, trade licence, Udyam or any other business proof. Pick the type, then upload. PDF, JPG or PNG, up to 10 MB.</p>
                   </div>
 
                   <div className="flex flex-col gap-2 sm:flex-row">
                     <select
                       aria-label="Document type"
                       value={docType}
-                      onChange={(e) => setDocType(e.target.value as DocType)}
-                      className={`${inputClass} sm:flex-1`}
+                      onChange={(e) => setDocType(e.target.value)}
+                      className={`${inputClass} sm:w-72`}
                     >
-                      {DOC_TYPES.map((d) => (
+                      {PROOF_KINDS.map((d) => (
                         <option key={d.value} value={d.value}>
                           {d.label}
                         </option>
                       ))}
                     </select>
+                    {docType === 'OTHER' && (
+                      <input
+                        aria-label="Document name"
+                        className={`${inputClass} sm:w-56`}
+                        value={customDoc}
+                        maxLength={80}
+                        placeholder="Name it, e.g. Shop licence"
+                        onChange={(e) => setCustomDoc(e.target.value)}
+                      />
+                    )}
                     <label className={`${primaryButtonClass} shrink-0 cursor-pointer justify-center ${uploading || busy ? 'pointer-events-none opacity-60' : ''}`}>
                       <input
                         type="file"
                         accept=".pdf,.jpg,.jpeg,.png"
+                        multiple
                         className="sr-only"
                         disabled={!!uploading || busy}
                         onChange={(e) => void uploadFile(e.currentTarget)}
@@ -855,10 +894,8 @@ export function RegisterPage() {
                           <span className="h-4 w-4 animate-spin rounded-full border-2 border-white/40 border-t-white" />
                           Uploading…
                         </span>
-                      ) : latestDocuments.some((d) => d.docType === docType) ? (
-                        'Replace file'
                       ) : (
-                        'Upload file'
+                        'Upload files'
                       )}
                     </label>
                   </div>
@@ -883,19 +920,31 @@ export function RegisterPage() {
                       {uploadError}
                     </p>
                   )}
+                  <p className={`text-xs ${mutedTextClass}`}>You can pick several files at once, and add more of any type. Up to 20 files.</p>
                   {latestDocuments.length > 0 && (
                     <ul className="divide-y divide-[#e2e8f0] text-sm dark:divide-[#1e293b]">
+                      <li className={`pb-1 text-xs font-bold uppercase tracking-wide ${mutedTextClass}`}>
+                        {latestDocuments.length} {latestDocuments.length === 1 ? 'file' : 'files'} added
+                      </li>
                       {latestDocuments.map((doc) => (
                         <li key={doc.id} className="flex items-center gap-2 py-2">
                           <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-emerald-600 text-white">
                             <PiCheckBold className="h-3 w-3" />
                           </span>
                           <span className="min-w-0 flex-1 truncate font-semibold text-[#1e293b] dark:text-[#e2e8f0]" title={doc.fileName ?? undefined}>
-                            {doc.fileName}
+                            {splitProofName(doc.fileName).name}
                           </span>
                           <span className={`shrink-0 ${mutedTextClass}`}>
-                            {DOC_TYPES.find((d) => d.value === doc.docType)?.label ?? doc.docType.replace(/_/g, ' ').toLowerCase()}
+                            {docLabel(doc)}
                           </span>
+                          <button
+                            type="button"
+                            disabled={removing === doc.id || !!uploading}
+                            onClick={() => void removeDocument(doc.id)}
+                            className="shrink-0 rounded-lg px-2 py-1 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50 dark:text-red-400 dark:hover:bg-red-950/30"
+                          >
+                            {removing === doc.id ? 'Removing…' : 'Remove'}
+                          </button>
                         </li>
                       ))}
                     </ul>
@@ -948,7 +997,7 @@ export function RegisterPage() {
                 <button
                   type="button"
                   onClick={() => window.scrollBy({ top: window.innerHeight * 0.6, behavior: 'smooth' })}
-                  className="absolute -top-14 left-1/2 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-[#cbd5e1] bg-[#fff] px-4 py-1.5 text-sm font-bold text-[#151515] transition-colors hover:bg-[#f1f5f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#151515]/15 dark:!border-[#475569] dark:!bg-[#1e293b] dark:text-[#e2e8f0] dark:hover:!bg-[#334155]"
+                  className="absolute -top-14 left-1/2 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-[#cbd5e1] bg-[#fff] px-4 py-1.5 text-sm font-bold text-[#151515] transition-colors hover:bg-[#f1f5f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#151515]/15 dark:!border-[#475569] dark:!bg-[#1e293b] dark:text-[#e2e8f0] dark:hover:!bg-[#334155]"
                 >
                   More fields below
                   <PiArrowDownBold className="h-4 w-4 text-[#151515] motion-safe:animate-bounce dark:text-white" />

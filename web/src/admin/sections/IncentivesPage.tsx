@@ -180,11 +180,12 @@ export function IncentivesPage({ view = 'incentives' }: { view?: 'coupons' | 'in
       ) : (
         <>
           <div className="mb-4 grid grid-cols-2 gap-3 lg:grid-cols-3">
-            <Stat label="Bookings" value={bookingsQuery.data ? checkouts : '…'} tone="green" />
-            <Stat label="Rooms" value={bookingsQuery.data ? bookings.length : '…'} tone="sky" />
+            <Stat label="Bookings" value={checkouts} loading={!bookingsQuery.data} tone="green" />
+            <Stat label="Rooms" value={bookings.length} loading={!bookingsQuery.data} tone="sky" />
             <Stat
               label="Booking value"
-              value={bookingsQuery.data ? inr(value) : '…'}
+              value={inr(value)}
+              loading={!bookingsQuery.data}
               tone="violet"
             />
           </div>

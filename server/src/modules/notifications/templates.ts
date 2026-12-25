@@ -14,6 +14,8 @@ export type NotificationPayload =
   | { event: 'RESUBMISSION_REQUESTED'; applicationId: string; reason: string }
   | { event: 'AGREEMENT_ESIGN_REQUEST'; applicationId: string; signingUrl: string }
   | { event: 'AGENCY_ACTIVATED'; loginUrl: string; temporaryPassword?: string }
+  | { event: 'AGENCY_WELCOME'; legalName: string | null; loginUrl: string; email: string; password: string }
+  | { event: 'AGENT_LOGIN'; name: string | null; agencyName: string | null; loginUrl: string; email: string; password: string; isNew: boolean }
   | { event: 'AGENCY_SUSPENDED'; legalName: string | null }
   | { event: 'AGENCY_REACTIVATED'; legalName: string | null }
   | { event: 'INVOICE_OVERDUE'; number: string; amount: number; daysOverdue: number }
@@ -41,6 +43,11 @@ export interface RenderedNotification {
 
 function inr(n: number): string {
   return `₹${Math.round(n).toLocaleString('en-IN')}`;
+}
+
+/** Text typed by people (names, passwords) placed safely into an email. */
+function escapeHtml(text: string): string {
+  return text.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 }
 
 function wrap(title: string, body: string): { html: string; text: string } {
@@ -74,7 +81,7 @@ export function renderNotification(payload: NotificationPayload): RenderedNotifi
     }
     case 'RESUBMISSION_REQUESTED': {
       const subject = 'Additional information needed';
-      const body = `We need some items re-submitted before we can proceed. ${payload.reason} Please use your resume link to update your application.`;
+      const body = `Thank you for registering with Parakkat. Before we can continue, we need the following from you:<br><br><strong>${payload.reason}</strong><br><br>Please reply to this email with the details or documents, or send them to our sales team on WhatsApp. Your application number is PKT-${payload.applicationId.slice(0, 8).toUpperCase()}.`;
       return { subject, ...wrap(subject, body) };
     }
     case 'AGREEMENT_ESIGN_REQUEST': {
@@ -97,6 +104,41 @@ export function renderNotification(payload: NotificationPayload): RenderedNotifi
         ...wrap(subject, body),
         sms: `Your agency is active. Sign in at ${payload.loginUrl}.`,
       };
+    }
+    case 'AGENCY_WELCOME': {
+      const subject = 'Registration completed: welcome to Parakkat';
+      const name = payload.legalName ? ` ${escapeHtml(payload.legalName)}` : '';
+      const body =
+        `Dear partner${name},<br><br>Your registration is completed. Welcome to Parakkat!<br><br>` +
+        `You can now sign in to the Parakkat B2B Portal:<br>` +
+        `Sign-in page: <a href="${payload.loginUrl}">${payload.loginUrl}</a><br>` +
+        `Email: <b>${escapeHtml(payload.email)}</b><br>` +
+        `Password: <b>${escapeHtml(payload.password)}</b><br><br>` +
+        `You can change your password any time from your dashboard (Account Settings).`;
+      const { html } = wrap(subject, body);
+      const text =
+        `${subject}\n\nDear partner${payload.legalName ? ` ${payload.legalName}` : ''},\n\nYour registration is completed. Welcome to Parakkat!\n\n` +
+        `Sign-in page: ${payload.loginUrl}\nEmail: ${payload.email}\nPassword: ${payload.password}\n\n` +
+        `You can change your password any time from your dashboard (Account Settings).`;
+      return { subject, html, text };
+    }
+    case 'AGENT_LOGIN': {
+      const subject = payload.isNew ? 'Welcome to Parakkat: your sign-in details' : 'Your new Parakkat password';
+      const who = payload.name ? ` ${payload.name}` : '';
+      const intro = payload.isNew
+        ? `You have been added as an agent${payload.agencyName ? ` of ${payload.agencyName}` : ''} on the Parakkat B2B Portal.`
+        : 'Your password for the Parakkat B2B Portal has been changed.';
+      const body =
+        `Dear${escapeHtml(who)},<br><br>${escapeHtml(intro)}<br><br>` +
+        `Sign-in page: <a href="${payload.loginUrl}">${payload.loginUrl}</a><br>` +
+        `Email: <b>${escapeHtml(payload.email)}</b><br>` +
+        `Password: <b>${escapeHtml(payload.password)}</b><br><br>` +
+        `You can change your password any time from your dashboard (Account Settings).`;
+      const { html } = wrap(subject, body);
+      const text =
+        `${subject}\n\nDear${who},\n\n${intro}\n\nSign-in page: ${payload.loginUrl}\nEmail: ${payload.email}\nPassword: ${payload.password}\n\n` +
+        'You can change your password any time from your dashboard (Account Settings).';
+      return { subject, html, text };
     }
     case 'AGENCY_SUSPENDED': {
       const subject = 'Your agency has been suspended';

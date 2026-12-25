@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { Icons } from '../layout/icons';
 import { PAGE_SIZE, usePage } from '../../hooks/usePage';
 import { Pagination, type PaginationProps } from './Pagination';
-import { SkeletonRows } from './Skeleton';
+import { Skeleton, SkeletonRows } from './Skeleton';
 
 /*
  * Shared building blocks for the pages after sign-in. Colours come from the portal theme
@@ -21,8 +21,8 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
   return (
     <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
       <div>
-        <h1 className="text-[var(--ink)]">{title}</h1>
-        {subtitle && <p className="mt-1 text-sm text-[var(--muted)]">{subtitle}</p>}
+        <h1 className="!leading-tight text-[var(--ink)]">{title}</h1>
+        {subtitle && <p className="mt-0.5 text-sm text-[var(--muted)]">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
@@ -37,14 +37,14 @@ export interface TabDef {
 }
 export function Tabs({ tabs, active, onChange }: { tabs: TabDef[]; active: string; onChange: (k: string) => void }) {
   return (
-    <div className="mb-4 inline-flex max-w-full flex-wrap gap-1 rounded-full bg-[var(--surface)] p-1">
+    <div className="mb-4 inline-flex max-w-full gap-1 overflow-x-auto rounded-full bg-[var(--surface)] p-1 [scrollbar-width:none] sm:flex-wrap">
       {tabs.map((t) => {
         const on = active === t.key;
         return (
           <button
             key={t.key}
             onClick={() => onChange(t.key)}
-            className={`flex h-9 items-center gap-1.5 rounded-full px-4 text-sm transition-colors ${
+            className={`flex h-9 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full px-4 text-sm transition-colors ${
               on ? 'bg-[var(--primary)] text-[var(--on-primary)]' : 'text-[var(--muted)] hover:text-[var(--ink)]'
             }`}
           >
@@ -112,13 +112,13 @@ export function SearchInput({
   placeholder?: string;
 }) {
   return (
-    <div className="flex h-10 items-center gap-2 rounded-full bg-[var(--surface)] px-4">
-      <Icons.search className="h-4 w-4 text-[var(--muted)]" />
+    <div className="flex h-10 w-full items-center gap-2 rounded-full bg-[var(--surface)] px-4 sm:w-auto">
+      <Icons.search className="h-4 w-4 shrink-0 text-[var(--muted)]" />
       <input
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
-        className="w-44 !bg-transparent text-sm text-[var(--ink)] outline-none placeholder:text-[var(--muted)] sm:w-56"
+        className="min-w-0 flex-1 !bg-transparent text-sm sm:w-56 sm:flex-none text-[var(--ink)] outline-none placeholder:text-[var(--muted)]"
       />
     </div>
   );
@@ -155,7 +155,7 @@ export function Select({
 }
 
 export function Toolbar({ children }: { children: ReactNode }) {
-  return <div className="mb-4 flex flex-wrap items-center gap-2">{children}</div>;
+  return <div className="toolbar mb-4 flex flex-wrap items-center gap-2">{children}</div>;
 }
 
 // --- Card ---------------------------------------------------------------------
@@ -190,22 +190,25 @@ export function Stat({
   tone = 'slate',
   hint,
   className = '',
+  loading = false,
 }: {
   label: string;
   value: ReactNode;
   tone?: Tone;
   hint?: string;
   className?: string;
+  /** While the figure is still loading, show a grey bar instead of a number. */
+  loading?: boolean;
 }) {
   return (
     // Same sizes as the dashboard's figures, so every page's numbers look alike.
-    <div className={`flex min-h-[148px] min-w-0 flex-col justify-between rounded-[22px] bg-[var(--surface)] p-4 text-[var(--ink)] ${className}`}>
-      <div className="flex items-center gap-2 text-base font-semibold leading-snug">
+    <div className={`flex min-h-[84px] min-w-0 flex-col justify-between rounded-[18px] bg-[var(--surface)] p-3.5 sm:min-h-[148px] sm:rounded-[22px] sm:p-4 text-[var(--ink)] ${className}`}>
+      <div className="flex items-center gap-2 text-sm font-semibold leading-snug sm:text-base">
         <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[tone]}`} />
         <span className="opacity-75">{label}</span>
       </div>
-      <div className="mt-5">
-        <div className="stat-value break-words text-[26px] font-bold leading-tight tabular-nums sm:text-[32px] 2xl:text-[38px]">{value}</div>
+      <div className="mt-2 sm:mt-5">
+        {loading ? <Skeleton className="h-7 w-16 sm:h-9 sm:w-20" /> : <div className="stat-value break-words text-[22px] font-bold leading-tight tabular-nums sm:text-[32px] 2xl:text-[38px]">{value}</div>}
         {hint && <div className="mt-1.5 text-sm text-[var(--muted)]">{hint}</div>}
       </div>
     </div>
@@ -254,11 +257,54 @@ export function DataTable<T>({
   const pages = paging ?? { page, pageSize: PAGE_SIZE, total: given.length, onPage: setPage };
   const rows = paging ? given : given.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
   const alignCls = (a?: 'right' | 'center') => (a === 'right' ? 'text-right' : a === 'center' ? 'text-center' : 'text-left');
+  // On a phone each row is a card: the first column is its title, the rest are label and value lines,
+  // and an actions column (no heading, or 'Actions') sits along the bottom.
+  const isAction = (c: Column<T>) => !c.header.trim() || /^actions?$/i.test(c.header.trim());
+  const [titleCol, ...restCols] = columns;
+  const actionCols = restCols.filter(isAction);
+  const infoCols = restCols.filter((c) => !isAction(c));
   return (
     <>
+    <div aria-busy={loading || stale} className={`space-y-3 transition-opacity md:hidden ${stale ? 'opacity-60' : ''}`}>
+      {loading && [0, 1, 2].map((i) => (
+        <div key={i} className="space-y-3 rounded-[20px] bg-[var(--surface)] p-4">
+          <div className="flex items-center justify-between gap-3"><Skeleton className="h-4 w-2/5" /><Skeleton className="h-5 w-16 rounded-full" /></div>
+          <Skeleton className="h-3 w-3/5" />
+          <Skeleton className="h-3 w-1/3" />
+        </div>
+      ))}
+      {!loading && rows.length === 0 && (
+        <div className="rounded-[20px] bg-[var(--surface)] px-5 py-8 text-center text-[var(--muted)]">
+          {failed ? 'This list could not be loaded.' : empty}
+          {failed && onRetry && (
+            <button type="button" onClick={onRetry} className="ml-2 text-[var(--ink)] underline underline-offset-2">Try again</button>
+          )}
+        </div>
+      )}
+      {!loading && rows.map((row) => (
+        <div key={rowKey(row)} className="rounded-[20px] border border-[var(--line)] bg-[var(--surface)] p-4">
+          <div className="min-w-0 text-[15px] font-semibold text-[var(--ink)]">{titleCol?.render(row)}</div>
+          {infoCols.length > 0 && (
+            <dl className="mt-3 grid grid-cols-2 gap-x-4 gap-y-2.5 border-t border-dashed border-[var(--line)] pt-3">
+              {infoCols.map((c, i) => (
+                <div key={i} className="min-w-0">
+                  <dt className="text-[12px] text-[var(--muted)]">{c.header}</dt>
+                  <dd className={`mt-0.5 min-w-0 text-sm [overflow-wrap:anywhere] ${c.className ?? 'text-[var(--ink)]'}`}>{c.render(row)}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+          {actionCols.length > 0 && (
+            <div className="mt-3 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--line)] pt-3">
+              {actionCols.map((c, i) => <div key={i} className="min-w-0 max-w-full [&_.flex]:flex-wrap [&_.flex]:justify-end">{c.render(row)}</div>)}
+            </div>
+          )}
+        </div>
+      ))}
+    </div>
     <div
       aria-busy={loading || stale}
-      className={`overflow-x-auto rounded-2xl border border-[var(--field-border)] bg-[var(--surface)] transition-opacity ${stale ? 'opacity-60' : ''}`}
+      className={`hidden overflow-x-auto rounded-2xl md:block border border-[var(--field-border)] bg-[var(--surface)] transition-opacity ${stale ? 'opacity-60' : ''}`}
     >
       <table className="w-full min-w-[640px] text-sm">
         <thead>
@@ -274,7 +320,7 @@ export function DataTable<T>({
           {loading && <SkeletonRows rows={6} cols={columns.length} />}
           {!loading && rows.length === 0 && (
             <tr>
-              <td colSpan={columns.length} className="px-4 py-10 text-center text-[var(--muted)]">
+              <td colSpan={columns.length} className="px-4 py-10 text-left text-[var(--muted)] sm:text-center">
                 {failed ? 'This list could not be loaded.' : empty}
                 {failed && onRetry && (
                   <button type="button" onClick={onRetry} className="ml-2 text-[var(--ink)] underline underline-offset-2">
@@ -343,7 +389,7 @@ export function Modal({
           </button>
         </div>
         <div className={`${large ? 'max-h-[85vh]' : 'max-h-[70vh]'} overflow-y-auto px-5 py-3`}>{children}</div>
-        {footer && <div className="flex justify-end gap-2 px-5 pb-5 pt-3">{footer}</div>}
+        {footer && <div className="flex flex-wrap justify-end gap-2 px-5 pb-5 pt-3">{footer}</div>}
       </div>
     </div>,
     document.body,

@@ -87,7 +87,7 @@ export function getIntegrationsStatus() {
     // Live once the portal has both the link and the key; Room Status then reads the sheet.
     { key: 'google-sheet', name: 'Google Sheet', provider: 'google sheets', live: !!getGoogleSheetUrl() && hasSheetKey(), configured: !!getGoogleSheetUrl(), category: 'Inventory' },
     { key: 'payment', name: 'Payment Gateway', provider: env.PAYMENT_PROVIDER, live: airpay, configured: airpay ? !!env.AIRPAY_MERCHANT_ID && !!env.AIRPAY_SECRET : true, category: 'Payments' },
-    { key: 'email', name: 'Email', provider: env.MAILER_PROVIDER, live: env.MAILER_PROVIDER === 'resend', configured: true, category: 'Messaging' },
+    { key: 'email', name: 'Email', provider: env.MAILER_PROVIDER, live: env.MAILER_PROVIDER !== 'console', configured: true, category: 'Messaging' },
     { key: 'sms', name: 'SMS', provider: env.SMS_PROVIDER, live: env.SMS_PROVIDER === 'msg91' && env.SMS_NOTIFICATIONS_ENABLED, configured: env.SMS_NOTIFICATIONS_ENABLED, category: 'Messaging' },
     { key: 'whatsapp', name: 'WhatsApp', provider: env.WHATSAPP_PROVIDER, live: env.WHATSAPP_PROVIDER === 'meta' && env.WHATSAPP_NOTIFICATIONS_ENABLED, configured: env.WHATSAPP_NOTIFICATIONS_ENABLED, category: 'Messaging' },
     { key: 'ekyc', name: 'eKYC (Digio)', provider: env.DIGIO_PROVIDER, live: env.DIGIO_PROVIDER === 'live', configured: env.DIGIO_PROVIDER === 'live' ? !!env.DIGIO_CLIENT_ID : true, category: 'Verification' },

@@ -134,7 +134,7 @@ export type DraftInput = z.infer<typeof draftInputSchema>;
 
 /**
  * Submit: the quick registration of Onboarding SOP §1-2. Only who the agency is, who to talk to, and where it
- * is are needed, plus the GSTIN and business PAN. Bank details stay optional. Aadhaar is not asked for.
+ * is are needed, plus WhatsApp. GSTIN and PAN are optional. Bank details stay optional. Aadhaar is not asked for.
  */
 export const submitApplicationSchema = draftFieldsSchema.partial().extend({
   legalName: draftFieldsSchema.shape.legalName,
@@ -146,8 +146,9 @@ export const submitApplicationSchema = draftFieldsSchema.partial().extend({
   city: draftFieldsSchema.shape.city,
   state: draftFieldsSchema.shape.state,
   country: draftFieldsSchema.shape.country,
-  gstin: draftFieldsSchema.shape.gstin,
-  pan: draftFieldsSchema.shape.pan,
+  // Onboarding SOP §1 and §3: WhatsApp is required (it may be the mobile); GSTIN and PAN only where the
+  // agency has them. A business proof is still required, checked at submit.
+  whatsappNumber: draftFieldsSchema.shape.whatsappNumber,
   privacyAccepted: z.literal(true, { errorMap: () => ({ message: 'Accept the privacy notice to submit' }) }),
 }).superRefine((data, ctx) => {
   checkPostalCode(data, ctx);

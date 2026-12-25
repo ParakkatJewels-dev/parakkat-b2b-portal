@@ -77,6 +77,48 @@ export async function confirmDanger(title: string, message: string, confirmText:
   return isConfirmed;
 }
 
+const AMBER = `${BUTTON} bg-[#b45309] text-[#fff] hover:bg-[#92400e]`;
+
+/** A fixed icon (no user text): a person with a minus sign, for taking away someone's sign-in. */
+const USER_OFF_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="8" r="4"/><path d="M2 21v-1a6 6 0 0 1 6-6h2a6 6 0 0 1 6 6v1"/><path d="M16 11h6"/></svg>';
+
+/**
+ * Asks before turning off someone's access: softer than confirmDanger (it can be undone), with an
+ * amber icon and button. Resolves to true only if the user agrees.
+ */
+export async function confirmDeactivate(title: string, message: string, confirmText: string): Promise<boolean> {
+  const Swal = await loadSwal();
+  const { isConfirmed } = await Swal.fire({
+    ...popup,
+    iconHtml: USER_OFF_ICON,
+    icon: 'warning',
+    title,
+    text: message,
+    showCancelButton: true,
+    confirmButtonText: confirmText,
+    cancelButtonText: 'Cancel',
+    reverseButtons: true,
+    focusCancel: true,
+    customClass: { ...classes(AMBER), popup: 'portal-alert-deactivate', icon: 'portal-alert-soft-icon' },
+  });
+  return isConfirmed;
+}
+
+/** Says someone was marked inactive, in the same look as the question before it (confirmDeactivate). */
+export async function showDeactivated(title: string, message: string): Promise<void> {
+  const Swal = await loadSwal();
+  await Swal.fire({
+    ...popup,
+    iconHtml: USER_OFF_ICON,
+    icon: 'warning',
+    title,
+    text: message,
+    confirmButtonText: 'OK',
+    customClass: { ...classes(AMBER), popup: 'portal-alert-deactivate', icon: 'portal-alert-soft-icon' },
+  });
+}
+
 /** Like confirmDanger, with a required reason. Resolves to null if the user backs out. */
 export async function askReason(title: string, message: string, confirmText: string): Promise<string | null> {
   const Swal = await loadSwal();

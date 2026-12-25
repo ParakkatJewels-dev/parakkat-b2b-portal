@@ -1,5 +1,5 @@
 import { type FormEvent, useState } from 'react';
-import { PiArrowLeftLight, PiArrowRightLight, PiBriefcaseLight, PiEyeLight, PiEyeSlashLight, PiUserLight } from 'react-icons/pi';
+import { PiArrowLeftLight, PiArrowRightLight, PiBriefcaseLight, PiEyeLight, PiEyeSlashLight, PiMagnifyingGlassLight, PiUserLight } from 'react-icons/pi';
 import { Link, useNavigate } from '../lib/router';
 import * as authApi from '../api/auth.api';
 import { useAuth } from '../hooks/useAuth';
@@ -196,6 +196,17 @@ export function LoginPage() {
             Independent agent
           </Link>
         </div>
+
+        <div className="my-6 flex items-center gap-3 text-xs font-medium uppercase tracking-wider text-[#94a3b8] dark:text-[#64748b]">
+          <span className="h-px flex-1 bg-[#e2e8f0] dark:bg-[#1e293b]" />
+          Already applied?
+          <span className="h-px flex-1 bg-[#e2e8f0] dark:bg-[#1e293b]" />
+        </div>
+
+        <Link to="/onboarding/status?check=1" className={`${secondaryButtonClass} whitespace-nowrap !text-sm`}>
+          <PiMagnifyingGlassLight className="h-4 w-4 text-[#64748b] dark:text-[#94a3b8]" />
+          Check application status
+        </Link>
       </div>
     </AuthShell>
   );

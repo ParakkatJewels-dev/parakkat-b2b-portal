@@ -4,7 +4,7 @@ import { ApiError } from '../../utils/apiError';
 import { maskAadhaarRef, maskAccount, maskPan } from '../../utils/mask';
 import { containsText, pageSlice } from '../../utils/paging';
 import type { ListApplicationsQuery } from './applications.schema';
-import { possibleDuplicates } from '../onboarding/onboarding.service';
+import { duplicateCounts, possibleDuplicates } from '../onboarding/onboarding.service';
 
 /** Masks PII before an application is shown to admins/verifiers (§11). */
 function toAdminView(application: AgencyApplication) {
@@ -20,15 +20,20 @@ function toAdminView(application: AgencyApplication) {
 
 /** One page of applications, plus totals over all of them (whatever the search and filter). */
 export async function listApplications(query: ListApplicationsQuery) {
-  const { lifecycleState, search, page, pageSize } = query;
+  const { lifecycleState, search, page, pageSize, independent: kind } = query;
   const text = search && containsText(search);
   const where: Prisma.AgencyApplicationWhereInput = {
     ...(lifecycleState && { lifecycleState: { in: lifecycleState } }),
-    ...(text && { OR: [{ legalName: text }, { gstin: text }] }),
+    ...(text && { OR: [{ legalName: text }, { gstin: text }, { repName: text }] }),
+    ...(kind && { isIndependent: kind === 'true' }),
   };
   const [items, total, byState, submitted, independent] = await Promise.all([
     prisma.agencyApplication.findMany({
       where,
+      include: {
+        agency: { select: { users: { where: { role: 'AGENCY' }, select: { email: true, status: true }, take: 1 } } },
+        decidedBy: { select: { name: true, email: true } },
+      },
       ...pageSlice(query),
       orderBy: [{ submittedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
     }),
@@ -41,7 +46,18 @@ export async function listApplications(query: ListApplicationsQuery) {
     Record<ApplicationLifecycleState, number>
   >;
   const all = byState.reduce((sum, s) => sum + s._count._all, 0);
-  return { items: items.map(toAdminView), total, page, pageSize, counts: { all, submitted, independent, states } };
+  const dupes = await duplicateCounts(items);
+  return {
+    items: items.map(({ agency, decidedBy, ...a }) => ({
+      ...toAdminView(a),
+      // Who gave the decision (for rejected registrations: who rejected it).
+      decidedByName: decidedBy ? decidedBy.name ?? decidedBy.email : null,
+      duplicateCount: dupes[a.id] ?? 0,
+      // The agency's sign-in, once the registration has been approved.
+      login: agency?.users[0] ?? null,
+    })),
+    total, page, pageSize, counts: { all, submitted, independent, states },
+  };
 }
 
 export async function getApplicationDetail(id: string) {

@@ -1,4 +1,5 @@
 import type { Request, Response } from 'express';
+import { createAgencyThroughOnboarding } from './staffCreate';
 import * as agenciesService from './agencies.service';
 
 export async function list(req: Request, res: Response): Promise<void> {
@@ -58,6 +59,7 @@ export async function create(req: Request, res: Response): Promise<void> {
   const files = req.files as { [fieldname: string]: Express.Multer.File[] } | undefined;
   const registrationProof = files?.['registrationProof']?.[0];
   const addressProof = files?.['addressProof']?.[0];
+  const otherProof = files?.['otherProof']?.[0];
 
   const docs = {
     registrationProof: registrationProof
@@ -74,13 +76,20 @@ export async function create(req: Request, res: Response): Promise<void> {
           mimetype: addressProof.mimetype,
         }
       : undefined,
+    otherProof: otherProof ? { buffer: otherProof.buffer, originalname: otherProof.originalname, mimetype: otherProof.mimetype } : undefined,
+    all: ([['registrationProof', 'REGISTRATION_PROOF'], ['addressProof', 'ADDRESS_PROOF'], ['otherProof', 'OTHER']] as const).flatMap(
+      ([field, docType]) =>
+        (files?.[field] ?? []).map((f) => ({ docType, buffer: f.buffer, originalname: f.originalname, mimetype: f.mimetype })),
+    ),
   };
 
-  const agency = await agenciesService.createAgency(req.body, docs, {
+  // Same onboarding as a registration: sales staff send it to the admin; an admin activates it.
+  const result = await createAgencyThroughOnboarding(req.body, docs, {
     actorId: req.user!.id,
     actorRole: req.user!.role,
+    staffRole: req.user!.staffRole ?? null,
   });
-  res.status(201).json(agency);
+  res.status(201).json(result);
 }
 
 export async function remove(req: Request, res: Response): Promise<void> {

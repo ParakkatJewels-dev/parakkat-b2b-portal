@@ -1,5 +1,6 @@
 import type { IconType } from 'react-icons';
 import {
+  PiCalendarPlusLight,
   PiArrowsClockwiseLight,
   PiBellLight,
   PiBuildingOfficeLight,
@@ -46,6 +47,7 @@ export const Icons = {
   dashboard: icon(PiSquaresFourLight),
   resorts: icon(PiBuildingsLight),
   bookings: icon(PiCalendarBlankLight),
+  quickBooking: icon(PiCalendarPlusLight),
   agencies: icon(PiBuildingOfficeLight),
   agents: icon(PiUserLight),
   users: icon(PiUsersThreeLight),

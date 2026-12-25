@@ -139,6 +139,12 @@ export function StayDates({ value, min, maxCheckIn, maxNights = 30, disabled, cl
       const [w, h, gap] = [el.offsetWidth, el.offsetHeight, 8];
       const [right, bottom] = [document.documentElement.clientWidth - gap, window.innerHeight - gap];
       const within = (n: number, most: number) => Math.max(gap, Math.min(n, most));
+      // A phone has no room beside the boxes: the calendar rises from the bottom, full width.
+      if (window.matchMedia('(max-width: 767px)').matches) {
+        el.style.left = `${gap}px`;
+        el.style.top = `${Math.max(gap, bottom - h)}px`;
+        return;
+      }
       let [x, y] = [box.left, box.bottom + gap];
       if (y + h > bottom) {
         if (box.right + gap + w <= right) [x, y] = [box.right + gap, box.top];

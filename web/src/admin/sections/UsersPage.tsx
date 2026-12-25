@@ -1,15 +1,18 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { useSearchParams } from '../../lib/router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PiCopyBold, PiEyeBold, PiEyeSlashBold, PiPencilSimpleBold, PiTrashBold, PiUserPlusBold } from 'react-icons/pi';
+import { PiCopyBold, PiEyeBold, PiPulseBold, PiEyeSlashBold, PiTrashBold, PiUserPlusBold } from 'react-icons/pi';
+import { HiPencil } from 'react-icons/hi2';
 import { AppShell } from '../../components/layout/AppShell';
 import { Badge, Button, DataTable, Modal, PageHeader, SearchInput, Select, Stat, Toggle, Toolbar, type Column, type Tone } from '../../components/ui/kit';
 import { useAuth } from '../../hooks/useAuth';
-import { confirmDanger, showAlert, showToast } from '../../lib/alerts';
+import { confirmDanger, confirmDeactivate, showDeactivated, showAlert, showToast } from '../../lib/alerts';
 import { useDebounced, usePage } from '../../hooks/usePage';
 import * as usersApi from '../../api/users.api';
 import * as couponsApi from '../../api/coupons.api';
 import type { NewUser, PortalUser, UserRole } from '../../api/users.api';
 import { ChoiceBox } from '../../shared/StaySearch';
+import { Link } from '../../lib/router';
 
 const ROLES: { value: UserRole; label: string; hint: string }[] = [
   { value: 'ADMIN', label: 'Admin', hint: 'Full access to the whole portal, with users and settings.' },
@@ -23,15 +26,22 @@ const roleLabel = (role: UserRole) => ROLES.find((r) => r.value === role)?.label
 const ROLE_TONE: Record<UserRole, Tone> = { ADMIN: 'violet', SALES_MANAGER: 'blue', SALES_EXECUTIVE: 'amber', VERIFIER: 'slate', AGENCY: 'green', AGENT: 'sky' };
 /** Roles added here. Agencies and agents join through agency onboarding instead. */
 const ADD_ROLES = ROLES.filter((r) => r.value === 'ADMIN' || r.value === 'SALES_MANAGER' || r.value === 'SALES_EXECUTIVE');
-/** Stat cards: Verifier is left out, it is rarely used. */
-const STAT_ROLES = ROLES.filter((r) => r.value !== 'VERIFIER');
+/** Stat cards: staff only. Verifier is left out, it is rarely used; agencies and agents live in Agency and Agent Management. */
+const STAT_ROLES = ROLES.filter((r) => r.value !== 'VERIFIER' && r.value !== 'AGENCY' && r.value !== 'AGENT');
+/** Roles listed on this page. */
+const LIST_ROLES = ROLES.filter((r) => r.value !== 'AGENCY' && r.value !== 'AGENT');
 
 const errorText = (err: unknown) => (err as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'Something went wrong.';
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Every login of the portal, with a way to add one. */
 export function UsersPage() {
-  const [search, setSearch] = useState('');
+  const [params] = useSearchParams();
+  const [search, setSearch] = useState(params.get('search') ?? '');
+  useEffect(() => {
+    const s = params.get('search');
+    if (s != null) setSearch(s);
+  }, [params]);
   const [role, setRole] = useState<'all' | UserRole>('all');
   const [status, setStatus] = useState<'all' | 'ACTIVE' | 'SUSPENDED'>('all');
   const [adding, setAdding] = useState(false);
@@ -44,7 +54,8 @@ export function UsersPage() {
     mutationFn: ({ u, active }: { u: PortalUser; active: boolean }) => usersApi.setUserStatus(u.id, active ? 'ACTIVE' : 'SUSPENDED'),
     onSuccess: (u) => {
       refresh();
-      void showToast('success', u.status === 'ACTIVE' ? 'Marked active' : 'Marked inactive');
+      if (u.status === 'ACTIVE') void showToast('success', 'Marked active');
+      else void showDeactivated('Marked inactive', `${u.name || u.email} has been signed out and cannot sign in until marked active again.`);
     },
     onError: (err) => void showAlert('error', errorText(err)),
   });
@@ -58,7 +69,7 @@ export function UsersPage() {
   });
   const changeStatus = async (u: PortalUser, active: boolean) => {
     const who = u.name || u.email;
-    if (!active && !(await confirmDanger('Mark inactive?', `${who} will be signed out and cannot sign in until marked active again.`, 'Mark inactive'))) return;
+    if (!active && !(await confirmDeactivate('Mark inactive?', `${who} will be signed out and cannot sign in until marked active again.`, 'Mark inactive'))) return;
     statusChange.mutate({ u, active });
   };
   const remove = async (u: PortalUser) => {
@@ -91,7 +102,6 @@ export function UsersPage() {
       ),
     },
     { header: 'Role', render: (u) => <Badge tone={ROLE_TONE[u.role]}>{roleLabel(u.role)}</Badge> },
-    { header: 'Agency', render: (u) => u.agencyName ?? <span className="text-[var(--muted)]">—</span> },
     { header: 'Status', render: (u) => <Badge tone={u.status === 'ACTIVE' ? 'green' : 'red'}>{u.status === 'ACTIVE' ? 'Active' : 'Inactive'}</Badge> },
     { header: '2-step login', render: (u) => (u.mfaEnabled ? 'On' : <span className="text-[var(--muted)]">Off</span>) },
     { header: 'Added on', render: (u) => new Date(u.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) },
@@ -99,14 +109,18 @@ export function UsersPage() {
       header: 'Actions',
       render: (u) =>
         u.id === me?.id ? (
-          <span className="text-sm text-[var(--muted)]">You</span>
+          <div className="flex items-center gap-3">
+            <span className="text-sm text-[var(--muted)]">You</span>
+            <ActivityLink user={u} />
+          </div>
         ) : (
           <div className="flex items-center gap-2">
+            <ActivityLink user={u} />
             <label className="mr-1 flex items-center gap-2 text-sm text-[var(--muted)]" title={u.status === 'ACTIVE' ? 'Mark inactive' : 'Mark active'}>
               <Toggle checked={u.status === 'ACTIVE'} label={`${u.status === 'ACTIVE' ? 'Mark inactive' : 'Mark active'}: ${u.name || u.email}`} disabled={statusChange.isPending} onChange={(on) => void changeStatus(u, on)} />
             </label>
             <Button aria-label={`Edit ${u.name || u.email}`} onClick={() => setEditing(u)} className="!px-4">
-              <PiPencilSimpleBold aria-hidden /> Edit
+              <HiPencil aria-hidden /> Edit
             </Button>
             <Button variant="danger" aria-label={`Delete ${u.name || u.email}`} disabled={removal.isPending} onClick={() => void remove(u)} className="!px-4">
               <PiTrashBold aria-hidden /> Delete
@@ -117,13 +131,13 @@ export function UsersPage() {
   ];
 
   const byRole = data?.byRole ?? {};
-  const totalUsers = Object.values(byRole).reduce((a, b) => a + (b ?? 0), 0);
+  const totalUsers = LIST_ROLES.reduce((sum, r) => sum + (byRole[r.value] ?? 0), 0);
 
   return (
     <AppShell>
       <PageHeader
         title="User Management"
-        subtitle="Everyone who can sign in to the portal, and their role."
+        subtitle="Admin and sales staff who sign in to the portal, and their role."
         actions={
           <Button variant="primary" onClick={() => setAdding(true)} className="gap-2">
             <PiUserPlusBold aria-hidden /> Add user
@@ -133,16 +147,16 @@ export function UsersPage() {
 
       <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
         {[{ label: 'All users', n: totalUsers, tone: 'slate' as Tone }, ...STAT_ROLES.map((r) => ({ label: r.value === 'AGENCY' ? 'Agencies' : `${r.label}s`, n: byRole[r.value] ?? 0, tone: ROLE_TONE[r.value] }))].map((s) => (
-          <Stat key={s.label} label={s.label} value={data ? s.n : '…'} tone={s.tone} />
+          <Stat key={s.label} label={s.label} value={s.n} loading={!data} tone={s.tone} />
         ))}
       </div>
 
       <Toolbar>
-        <SearchInput value={search} onChange={setSearch} placeholder="Search name, email or agency" />
+        <SearchInput value={search} onChange={setSearch} placeholder="Search name or email" />
         <Select
           value={role}
           onChange={(v) => setRole(v as typeof role)}
-          options={[{ value: 'all', label: 'All roles' }, ...ROLES.map((r) => ({ value: r.value, label: r.label }))]}
+          options={[{ value: 'all', label: 'All roles' }, ...LIST_ROLES.map((r) => ({ value: r.value, label: r.label }))]}
         />
         <Select
           value={status}
@@ -179,6 +193,20 @@ export function UsersPage() {
       {editing && <EditUserModal user={editing} onClose={() => setEditing(null)} />}
       {created && <PasswordModal user={created.user} password={created.tempPassword} onClose={() => setCreated(null)} />}
     </AppShell>
+  );
+}
+
+/** Opens the Activity Log with this user's activity only. */
+function ActivityLink({ user }: { user: PortalUser }) {
+  const who = user.name || user.email;
+  return (
+    <Link
+      to={`/admin/activity?${new URLSearchParams({ user: user.id, name: who })}`}
+      aria-label={`Activity of ${who}`}
+      className="inline-flex h-11 items-center gap-1.5 rounded-full bg-[var(--surface)] px-4 text-sm font-bold text-[var(--ink)] ring-1 ring-inset ring-[var(--line)] transition-colors hover:bg-[var(--inner)]"
+    >
+      <PiPulseBold aria-hidden /> Activity
+    </Link>
   );
 }
 

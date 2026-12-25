@@ -52,6 +52,9 @@ export const agentStatusSchema = z.object({
   status: z.enum(['ACTIVE', 'SUSPENDED']),
 });
 
+/** A password chosen by staff for an agent (the same rule as for agency logins). */
+export const agentPasswordSchema = z.object({ password: z.string().min(6, 'The password needs at least 6 characters.').max(100).optional() }).optional();
+
 export const agentIdParamSchema = z.object({
   id: z.string().uuid(),
 });

@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Link, useSearchParams } from '../lib/router';
+import { propertiesOf } from './PropertiesPage';
 import { AppShell } from '../components/layout/AppShell';
 import { useAuth } from '../hooks/useAuth';
 import { Button, Field, Input, PageHeader, Select, inr } from '../components/ui/kit';
 import { Icons } from '../components/layout/icons';
-import { PiArrowLeft, PiCaretDownBold, PiPencilSimpleBold, PiXBold, PiBedDuotone, PiCalendarBlank, PiKeyDuotone, PiUsersThree, PiWallet, PiCheckCircleFill, PiPlusBold, PiCheckBold, PiTrashBold } from 'react-icons/pi';
+import { PiArrowLeft, PiMagnifyingGlassBold, PiSlidersHorizontalBold, PiXBold, PiBedDuotone, PiKeyDuotone, PiCheckCircleFill, PiPlusBold, PiCheckBold, PiTrashBold } from 'react-icons/pi';
+import { HiPencil } from 'react-icons/hi2';
 import { outsideBudget, type Budget } from '../admin/roomSuggestions';
 import { ALL_TYPES, groupBySegment, roomsOfType } from '../admin/roomSegments';
 import { addDays, ymd } from '../admin/roomStatus';
@@ -17,6 +19,8 @@ import { formatDateRange } from '../shared/format';
 import { PhotoCardsSkeleton } from '../components/ui/PageSkeletons';
 import { FreeBadge } from '../shared/FreeBadge';
 import { PhotoCarousel } from '../shared/PhotoCarousel';
+import { Photo } from '../shared/Photo';
+import { NoRooms, PhoneCounter, PropertyPicker, Step, TypeTabs } from '../shared/QuickSearch';
 import { RoomTags, RoomView, withoutAcNote } from '../shared/AcBadge';
 import { CARD_OUTLINE_BUTTON, ShareButton } from '../shared/ShareRoom';
 import { DownloadButton } from '../shared/DownloadAssets';
@@ -25,7 +29,7 @@ import { RoomTypeBox } from '../shared/RoomTypeFilter';
 import { RoomFilters } from '../shared/RoomFilters';
 import { NO_FILTER, anyWanted, filterText, hasWanted, isFiltering } from '../shared/roomFacts';
 import { StayDates } from '../shared/StayDates';
-import { BudgetFields, ChoiceBox, Counter, Message, Question, SearchHero } from '../shared/StaySearch';
+import { BudgetFields, ChoiceBox, Message } from '../shared/StaySearch';
 import { NO_BUDGET, budgetProblem, budgetText, count, hintClass, nightsOf, roomKey, roomName, shortDate, stayInLink, toBudget } from '../shared/stay';
 import { showAlert } from '../lib/alerts';
 import { OccStepper } from './OccStepper';
@@ -165,11 +169,15 @@ function PriceRow({ label, amount }: { label: string; amount: number }) {
 }
 
 /** Photo, name and guest limit of a room type, or of one room of it (`unit`), with its price and button as children. */
-function RoomCard({ room: r, unit, picked, place, best, badge, free, children }: { room: BrowseRoom; unit?: FreeRoom; /** The room that the link to this page names. */ picked?: boolean; place: boolean; best?: boolean; badge?: { text: string; tone: 'green' | 'amber' }; /** Free rooms of the category, shown in place of a badge. */ free?: number; children: ReactNode }) {
+function RoomCard({ room: r, unit, picked, place, best, badge, free, onOpen, children }: { room: BrowseRoom; /** Opens the card's rooms when the card itself is tapped. */ onOpen?: () => void; unit?: FreeRoom; /** The room that the link to this page names. */ picked?: boolean; place: boolean; best?: boolean; badge?: { text: string; tone: 'green' | 'amber' }; /** Free rooms of the category, shown in place of a badge. */ free?: number; children: ReactNode }) {
   const images = unit?.images.length ? unit.images : r.images;
   const name = unit ? roomName(withoutAcNote(unit.code)) : r.roomTypeName;
   return (
-    <li ref={picked ? showFoundRoom : undefined} className={`relative flex flex-col overflow-hidden rounded-[24px] bg-[var(--surface)] text-[var(--ink)] ${picked ? FOUND_ROOM : ''}`}>
+    <li
+      ref={picked ? showFoundRoom : undefined}
+      onClick={onOpen ? (e) => { if (!(e.target as HTMLElement).closest('button, a, video, input, select, textarea')) onOpen(); } : undefined}
+      className={`relative flex flex-col overflow-hidden rounded-[24px] bg-[var(--surface)] text-[var(--ink)] ${onOpen ? 'cursor-pointer' : ''} ${picked ? FOUND_ROOM : ''}`}
+    >
       <div className="relative flex h-44 shrink-0 items-center justify-center overflow-hidden bg-[var(--line)] text-[var(--muted)]">
         {images.length > 0 ? <PhotoCarousel images={images} videos={unit?.videos} alt={name} /> : <PiBedDuotone aria-hidden className="h-10 w-10" />}
       </div>
@@ -205,6 +213,8 @@ function RoomCard({ room: r, unit, picked, place, best, badge, free, children }:
     </li>
   );
 }
+
+const NO_PROPERTY = 'Choose a property first.';
 
 export function SearchPage() {
   const queryClient = useQueryClient();
@@ -243,6 +253,24 @@ export function SearchPage() {
   const resultsRef = useRef<HTMLElement>(null);
   // After a search the form is folded away; Edit brings it back with the same answers.
   const [editingSearch, setEditingSearch] = useState(false);
+  // With results on screen the page has its own top bar (back, the stay, filters), so the portal bar hides on a phone.
+  const showingResults = !!searched && !editingSearch;
+  useEffect(() => {
+    if (!showingResults) return;
+    document.body.dataset.ownTopbar = "";
+    return () => {
+      delete document.body.dataset.ownTopbar;
+    };
+  }, [showingResults]);
+  /** The search pop-up before the first search; after it, editing the search opens it. */
+  const [formOpen, setFormOpen] = useState(false);
+  const [formMode, setFormMode] = useState<'search' | 'filters'>('search');
+  const [formStep, setFormStep] = useState('where');
+  const openForm = (mode: 'search' | 'filters') => {
+    setFormMode(mode);
+    setFormStep('where');
+    setFormOpen(true);
+  };
   const [sheet, setSheet] = useState<null | 'budget' | 'type' | 'category' | 'features'>(null);
   const [sheetProblem, setSheetProblem] = useState('');
   useEffect(() => {
@@ -413,11 +441,13 @@ export function SearchPage() {
     const wrong = rooms.length === 0
       ? 'Rooms are not loaded yet. Try again in a moment.'
       : !chosenResort
-      ? 'Choose a property first.'
+      ? NO_PROPERTY
       : !datesValid
         ? dateError ?? 'Choose a check-in and a check-out date.'
         : budgetProblem(budget);
     setProblem(wrong);
+    const at = stepOfProblem(wrong);
+    if (at && at !== 'budget') setFormStep(at);
     if (wrong) return;
     setSearching(true);
     setNotice(null);
@@ -1022,6 +1052,28 @@ export function SearchPage() {
             {!busy && cart.length > 0 && (!isFormValid || referralPending) && (
               <p className="-mt-2 text-center text-sm text-[var(--muted)]">{referralPending ? 'Apply or clear the coupon code to book.' : 'Fill in the lead guest details to book.'}</p>
             )}
+            {/* Phones: the total and Book button stay pinned above the tab bar, like a cart bar. */}
+            {cart.length > 0 && (
+              <>
+                <div className="h-20 lg:hidden" aria-hidden />
+                <div className="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-30 border-t border-[var(--line)] bg-[var(--surface)] px-4 py-3 lg:hidden">
+                  <div className="mx-auto flex max-w-lg items-center gap-3">
+                    <div className="min-w-0 flex-1">
+                      <span className="block text-xs text-[var(--muted)]">{cart.length} room{cart.length === 1 ? '' : 's'} · Total</span>
+                      <span className="block text-lg font-bold tabular-nums text-[var(--ink)]">{inr(cartHasGst ? cartTotal + cartGst : cartTotal)}</span>
+                    </div>
+                    <Button
+                      variant="primary"
+                      disabled={busy || !isFormValid || referralPending}
+                      onClick={confirmGroup}
+                      className="!h-12 shrink-0 rounded-full px-6 !font-bold disabled:opacity-40"
+                    >
+                      {busy ? 'Booking…' : 'Book now'}
+                    </Button>
+                  </div>
+                </div>
+              </>
+            )}
           </div>
           </div>
         )}
@@ -1051,7 +1103,7 @@ export function SearchPage() {
     const added = cart.filter((l) => l.resortId === r.resortId && l.roomTypeId === r.roomTypeId && datesOverlapStr(l.checkIn, l.checkOut, stay.checkIn, stay.checkOut));
     const left = units.filter((u) => !added.some((l) => l.unit?.key === u.key)).length;
     return (
-      <RoomCard key={key} room={r} place={destinations.length > 1} best={best} free={left || undefined} badge={left > 0 ? undefined : { text: 'All added', tone: 'amber' }}>
+      <RoomCard key={key} room={r} onOpen={() => setOpenCategory(key)} place={destinations.length > 1} best={best} free={left || undefined} badge={left > 0 ? undefined : { text: 'All added', tone: 'amber' }}>
         <PriceRow label={`${priced.plans.length > 1 ? 'From, for' : 'Price for'} ${count(priced.nights, 'night')}`} amount={total} />
         {outside !== 0 && (
           <p className="mt-3 text-sm text-[var(--muted)]">{outside > 0 ? `${inr(outside)} above the budget` : `${inr(-outside)} below the budget`}</p>
@@ -1175,12 +1227,9 @@ export function SearchPage() {
 
   const editSearch = () => {
     setSheet(null);
+    setFormMode('search');
     setEditingSearch(true);
     window.scrollTo({ top: 0 });
-  };
-  const openSheet = (id: NonNullable<typeof sheet>) => {
-    setSheetProblem('');
-    setSheet((s) => (s === id ? null : id));
   };
   function applyBudget() {
     const budget = toBudget(budgetChoice);
@@ -1192,19 +1241,11 @@ export function SearchPage() {
     setSearched((s) => s && { ...s, budget });
     setSheet(null);
   }
-  function clearFilters() {
-    changeRoomType(ALL_TYPES);
-    setFilter(NO_FILTER);
-    setBudgetChoice(NO_BUDGET);
-    setSearched((s) => s && { ...s, budget: toBudget(NO_BUDGET) });
-    setSheet(null);
-  }
   const placeName = (destinations.length === 1 ? destinations[0] : destinations.find((d) => d.id === chosenResort))?.label ?? '';
   const stayLine = (o: Occupancy) =>
     [
       `${shortDate(o.checkIn)} – ${shortDate(o.checkOut)}`,
-      count(nightsOf(o), 'night'),
-      [count(o.adults, 'adult'), ...(o.children ? [count(o.children, 'child', 'children')] : [])].join(', '),
+      count(o.adults + (o.children ?? 0), 'guest'),
     ].join(' · ');
   const budgetSet = !!searched && (searched.budget.from != null || searched.budget.to != null || !!searched.budget.ranges?.length);
   const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -1231,164 +1272,195 @@ export function SearchPage() {
     </ChoiceBox>
   );
 
+  const pickProperty = (id: string) => {
+    setDestination(id);
+    changeRoomType(ALL_TYPES);
+    setFilter(NO_FILTER);
+    setBudgetChoice(NO_BUDGET);
+    setProblem('');
+    setFormStep('when');
+  };
+  const pickerProperties = destinations.map((d) => {
+    const own = rooms.filter((r) => r.resortId === d.id);
+    return { id: d.id, name: own[0]?.resortName ?? d.label, location: own[0]?.location ?? '', photo: own.find((r) => r.images[0])?.images[0], categories: own.length };
+  });
+  const budgetSummary = budgetText(toBudget(budgetChoice));
+  const filterCount = [filtering, oneCategory, budgetSummary !== budgetText(toBudget(NO_BUDGET))].filter(Boolean).length;
+  /** The step a problem belongs to, so it can be shown right under that step. */
+  function stepOfProblem(p: string): string | undefined {
+    if (!p) return undefined;
+    if (p === NO_PROPERTY) return 'where';
+    if (p === budgetProblem(toBudget(budgetChoice))) return 'budget';
+    if (p === dateError || p.startsWith('Choose a check-in')) return 'when';
+    return undefined;
+  }
+  const formSteps: { id: string; label: string; title: string; summary: string; filter?: boolean; body: ReactNode }[] = [
+    { id: 'where', label: 'Where', title: 'Where?', summary: placeName || 'Choose', body: <PropertyPicker properties={pickerProperties} value={chosenResort} onChange={pickProperty} /> },
+    { id: 'when', label: 'When', title: 'When is the stay?', summary: `${shortDate(occ.checkIn)} – ${shortDate(occ.checkOut)}`, body: <StayDates value={occ} min={today} maxCheckIn={maxCheckIn} maxNights={MAX_STAY_NIGHTS} onChange={updateOcc} /> },
+    {
+      id: 'who',
+      label: 'Who',
+      title: 'Who?',
+      summary: [count(occ.adults, 'adult'), ...(occ.children ? [count(occ.children, 'child', 'children')] : []), ...(occ.extraBeds ? [count(occ.extraBeds, 'extra bed')] : [])].join(', '),
+      body: (
+        <>
+          <div className="divide-y divide-[var(--line)]">
+            <PhoneCounter label="Adults" hint="In one room" value={occ.adults} min={1} max={20} onChange={(adults) => updateOcc({ adults })} />
+            <PhoneCounter label="Children" hint={`Over ${CHILD_RATE_MAX_AGE} count as adults`} value={occ.children} min={0} max={20} onChange={setChildren} />
+            <PhoneCounter label="Extra beds" hint="Added to the room" value={occ.extraBeds} min={0} max={10} onChange={(extraBeds) => updateOcc({ extraBeds })} />
+          </div>
+          {occ.children > 0 && (
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
+              {occ.childAges.map((age, i) => (
+                <label key={i} className="flex items-center gap-2 text-sm font-normal text-[var(--ink)]">
+                  Child {i + 1}
+                  <select aria-label={`Age of child ${i + 1}`} value={age} onChange={(e) => updateOcc({ childAges: occ.childAges.map((a, j) => (j === i ? Number(e.target.value) : a)) })} className="h-10 rounded-xl bg-[var(--inner)] px-2 text-sm text-[var(--ink)]">
+                    {Array.from({ length: 18 }, (_, a) => <option key={a} value={a}>{count(a, 'year')}</option>)}
+                  </select>
+                </label>
+              ))}
+            </div>
+          )}
+        </>
+      ),
+    },
+    { id: 'category', label: 'Category', title: 'Category', summary: chosenCategory ?? 'All categories', filter: true, body: chosenResort ? categoryBox : <p className={hintClass}>Choose a property first.</p> },
+    ...(chosenResort ? [{ id: 'rooms', label: 'Room choices', title: 'Room choices', summary: filtering ? filterText(filter) : 'Any', filter: true, body: <RoomFilters rooms={categoryRooms.flatMap((r) => r.rooms ?? [])} value={filter} onChange={setFilter} /> }] : []),
+    {
+      id: 'budget',
+      label: 'Budget',
+      title: 'What is the budget?',
+      summary: budgetSummary,
+      filter: true,
+      body: chosenResort ? (
+        <BudgetFields
+          value={budgetChoice}
+          totals={stayTotals}
+          noneText={filtering ? 'No room for these guests is known to have everything you chose.' : oneCategory ? 'This category does not take these guests in one room. Try fewer guests or another category.' : oneType ? 'No room of this type takes these guests in one room. Try fewer guests or another room type.' : 'No category takes these guests in one room. Try fewer guests or extra beds.'}
+          onChange={setBudgetChoice}
+        />
+      ) : <p className={hintClass}>Choose a property first.</p>,
+    },
+  ];
+  const shownSteps = formSteps.filter((st) => (formMode === 'filters' ? st.filter : !st.filter));
+  const problemAt = stepOfProblem(problem);
+  const problemShownAtStep = shownSteps.some((st) => st.id === problemAt);
+
   return (
     <AppShell>
-      <PageHeader
-        title="Search & Book"
-        subtitle="Enter the stay and the budget to see which rooms to book."
-        actions={
-          <div className="flex flex-wrap items-center gap-2">
-            {/* Reopens the booking dialog once rooms are selected. */}
-            {cart.length > 0 && (
-              <Button variant="primary" onClick={() => setIsCartOpen(true)} className="rounded-xl font-semibold">
-                Review &amp; Book ({cart.length})
-              </Button>
-            )}
-            <Link to={myBookingsPath}>
-              <Button variant="secondary" className="rounded-xl font-semibold">My Bookings</Button>
-            </Link>
+      <h1 className={searched ? "sr-only" : "sr-only md:not-sr-only md:mb-5 md:block md:text-center md:text-3xl md:font-bold md:text-[var(--ink)]"}>Search &amp; Book</h1>
+      {!searched && (
+        <>
+          <div className="mx-auto flex max-w-2xl items-center gap-2">
+            <button type="button" onClick={() => openForm('search')} className="flex min-h-14 min-w-0 flex-1 items-center justify-center gap-3 rounded-full border border-[var(--line)] bg-[var(--surface)] px-5 text-[var(--ink)]">
+              <PiMagnifyingGlassBold aria-hidden className="h-5 w-5 shrink-0" />
+              <span className="block truncate text-base font-bold">Start your search</span>
+            </button>
+            <button type="button" onClick={() => openForm('filters')} aria-label="Filters" className="relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)]">
+              <PiSlidersHorizontalBold aria-hidden className="h-5 w-5" />
+              {filterCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[11px] font-bold text-[var(--on-primary)]">{filterCount}</span>}
+            </button>
           </div>
-        }
-      />
-
-      {(!searched || editingSearch) && (
-      <SearchHero
-        photo={(rooms.find((r) => r.roomTypeId === 'exotic-cave-room' && r.images[0]) ?? rooms.find((r) => r.images[0]))?.images[0]}
-        place={<p className="text-base font-bold empty:hidden">{(destinations.length === 1 ? destinations[0] : destinations.find((d) => d.id === destination))?.label}</p>}
-      >
-        <form onSubmit={runSearch} noValidate className="m-3 rounded-[24px] bg-[var(--surface)] p-2 font-bold sm:m-6 sm:p-3">
-          <div className="grid gap-x-8 gap-y-3 px-3 pb-2 pt-3 sm:px-4 sm:pt-4 lg:grid-cols-2 xl:grid-cols-3">
-            <ChoiceBox
-              label="Property"
-              value={chosenResort}
-              onChange={(id) => {
-                setDestination(id);
-                changeRoomType(ALL_TYPES);
-                setFilter(NO_FILTER);
-                setBudgetChoice(NO_BUDGET);
-                setProblem('');
-              }}
-            >
-              {!chosenResort && <option value="" disabled>Choose a property</option>}
-              {destinations.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}
-            </ChoiceBox>
-            {chosenResort ? (
-              <>
-            <RoomTypeBox rooms={propertyRooms} value={roomType} onChange={changeRoomType} />
-            {categoryBox}
-              </>
-            ) : (
-              <p className={`self-center px-1 lg:col-span-1 xl:col-span-2 ${hintClass}`}>Choose a property to see its room types, categories, room features and budgets.</p>
-            )}
-          </div>
-          {/* On a wide screen the budget is the third column, beside the questions and the ticks below them. */}
-          <div className="grid gap-x-8 gap-y-6 px-3 pb-3 pt-3 sm:px-4 lg:grid-cols-2 xl:grid-cols-3 xl:grid-rows-[auto_1fr]">
-            <Question icon={PiCalendarBlank} title="When is the stay?">
-              <StayDates value={occ} min={today} maxCheckIn={maxCheckIn} maxNights={MAX_STAY_NIGHTS} onChange={updateOcc} />
-            </Question>
-
-            <Question icon={PiUsersThree} title="How many people?">
-              <div className="divide-y divide-[var(--field-border)] rounded-2xl border border-[var(--field-border)]">
-                <Counter label="Adults" value={occ.adults} min={1} max={20} onChange={(adults) => updateOcc({ adults })} />
-                <Counter label="Children" value={occ.children} min={0} max={20} onChange={setChildren} />
-                <Counter label="Extra beds" value={occ.extraBeds} min={0} max={10} onChange={(extraBeds) => updateOcc({ extraBeds })} />
+          {cart.length > 0 && (
+            <div className="mx-auto mt-3 flex max-w-2xl items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-2 pl-4">
+              <div className="min-w-0 flex-1">
+                <span className="block text-xs text-[var(--muted)]">{count(cart.length, 'room')} picked</span>
+                <span className="block text-base font-bold tabular-nums text-[var(--ink)]">{inr(cartHasGst ? cartTotal + cartGst : cartTotal)}</span>
               </div>
-              {occ.children > 0 && (
-                <div className="mt-3 flex flex-wrap gap-x-4 gap-y-2">
-                  {occ.childAges.map((age, i) => (
-                    <label key={i} className="flex items-center gap-2 text-sm font-normal text-[var(--ink)]">
-                      Child {i + 1}
-                      <select
-                        aria-label={`Age of child ${i + 1}`}
-                        value={age}
-                        onChange={(e) => updateOcc({ childAges: occ.childAges.map((a, j) => (j === i ? Number(e.target.value) : a)) })}
-                        className="h-10 rounded-xl bg-[var(--inner)] px-2 text-sm text-[var(--ink)]"
-                      >
-                        {Array.from({ length: 18 }, (_, a) => <option key={a} value={a}>{count(a, 'year')}</option>)}
-                      </select>
-                    </label>
-                  ))}
-                </div>
-              )}
-              <p className={`mt-2 ${hintClass}`}>
-                For one room. You can book more rooms after the search.{occ.children > 0 && ` Children over ${CHILD_RATE_MAX_AGE} count as adults.`}
-              </p>
-            </Question>
-
-            {chosenResort && <RoomFilters rooms={categoryRooms.flatMap((r) => r.rooms ?? [])} value={filter} onChange={setFilter} className="lg:col-span-2" />}
-
-            {chosenResort && (
-            <Question icon={PiWallet} title="What is the budget?" className="xl:col-start-3 xl:row-span-2 xl:row-start-1">
-              <BudgetFields
-                value={budgetChoice}
-                totals={stayTotals}
-                noneText={filtering ? 'No room for these guests is known to have everything you chose.' : oneCategory ? 'This category does not take these guests in one room. Try fewer guests or another category.' : oneType ? 'No room of this type takes these guests in one room. Try fewer guests or another room type.' : 'No category takes these guests in one room. Try fewer guests or extra beds.'}
-                onChange={setBudgetChoice}
-              />
-            </Question>
-            )}
-          </div>
-
-          <div className="mx-3 mt-1 flex flex-col gap-4 border-t border-[var(--field-border)] py-4 sm:mx-4 md:flex-row md:items-center md:justify-between">
-            <p className={hintClass}>These are your agency prices.</p>
-            <div className="flex items-center gap-3">
-              {searched && editingSearch && (
-                <button type="button" onClick={() => setEditingSearch(false)} className="min-h-11 rounded-full px-4 text-base text-[var(--ink)] underline-offset-4 hover:underline">
-                  Back to results
-                </button>
-              )}
-              <button type="button" disabled={searching} onClick={clearSearch} className="min-h-11 rounded-full border border-[var(--field-border)] px-8 text-base text-[var(--ink)] transition-colors hover:bg-[var(--inner)] disabled:opacity-60">
-                Clear
+              <button type="button" onClick={() => setCart([])} aria-label="Clear the rooms picked" className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--muted)] transition-colors hover:bg-red-50 hover:text-[#c4262c] dark:hover:bg-red-500/10 dark:hover:text-[#ff9a9d]">
+                <PiTrashBold aria-hidden className="h-5 w-5" />
               </button>
-              <button type="submit" disabled={searching} className="min-h-11 flex-1 md:flex-none rounded-full bg-[var(--primary)] px-8 sm:px-12 text-base text-[var(--on-primary)] transition-colors hover:bg-[var(--primary-hover)] disabled:opacity-60">
-                {searching ? 'Finding rooms...' : 'Find rooms'}
+              <button type="button" onClick={() => setIsCartOpen(true)} className="flex h-11 shrink-0 items-center rounded-full bg-[var(--primary)] px-5 text-sm font-bold text-[var(--on-primary)]">
+                Review &amp; Book
               </button>
             </div>
+          )}
+          {propertiesOf(rooms).map((p) => (
+            <SearchRoomStrip key={p.id} rooms={p.rooms} onPick={() => { openForm('search'); pickProperty(p.id); }} />
+          ))}
+        </>
+      )}
+      {((formOpen && !searched) || editingSearch) && (
+        <div className="fixed inset-0 z-[60] flex items-end bg-black/45 backdrop-blur-sm md:items-center md:justify-center md:p-6">
+          <div role="dialog" aria-modal="true" aria-label="Find rooms" className="portal flex h-[calc(100dvh-40px)] w-full flex-col overflow-hidden rounded-t-[28px] bg-[var(--canvas)] md:h-auto md:max-h-[calc(100dvh-48px)] md:max-w-[560px] md:rounded-[28px] motion-safe:animate-[sheet-up_.28s_cubic-bezier(0.22,1,0.36,1)]">
+            <div className="flex shrink-0 items-center gap-3 px-4 pb-3 pt-4">
+              <h2 className="sr-only">Find rooms</h2>
+              <span aria-hidden className="w-9 shrink-0" />
+              {formMode === 'filters' ? <p className="flex-1 text-center text-lg font-bold text-[var(--ink)]">Filters</p> : groupBySegment(propertyRooms).length > 1 ? <TypeTabs rooms={propertyRooms} value={roomType} onChange={changeRoomType} /> : <p className="flex-1 text-center text-lg font-bold text-[var(--ink)]">Find rooms</p>}
+              <button type="button" aria-label="Close" onClick={() => (searched ? setEditingSearch(false) : setFormOpen(false))} className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[#d93036] text-white">
+                <PiXBold className="h-4 w-4" />
+              </button>
+            </div>
+            <form onSubmit={runSearch} noValidate className="flex min-h-0 flex-1 flex-col">
+              <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 pb-4">
+                {shownSteps.map((st) => (
+                  <Step key={st.id} label={st.label} title={st.title} summary={st.summary} open={formMode === 'filters' || formStep === st.id} onOpen={() => setFormStep(st.id)} error={st.id === problemAt ? problem : undefined}>{st.body}</Step>
+                ))}
+              </div>
+              {problem && !problemShownAtStep && <p role="alert" className="shrink-0 px-5 pb-1 text-base text-[#c4262c] dark:text-[#ff9a9d]">{problem}</p>}
+              <div className="flex shrink-0 items-center justify-between gap-4 px-5 py-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+                <button type="button" disabled={searching} onClick={clearSearch} className="min-h-11 text-base font-bold text-[var(--ink)] underline underline-offset-4 disabled:opacity-60">Clear all</button>
+                <button type="submit" disabled={searching} className="flex min-h-12 items-center gap-2 rounded-full bg-[var(--primary)] px-6 text-base font-bold text-[var(--on-primary)] disabled:opacity-60">
+                  <PiMagnifyingGlassBold aria-hidden className="h-5 w-5" />
+                  {searching ? 'Finding rooms...' : 'Find rooms'}
+                </button>
+              </div>
+            </form>
           </div>
-          {problem && <p role="alert" className="px-4 pb-4 text-base text-[#c4262c] dark:text-[#ff9a9d]">{problem}</p>}
-        </form>
-      </SearchHero>
+        </div>
       )}
 
       {/* After a search the form folds into a bar with the stay and a row of filters, as on travel sites. */}
       {searched && !editingSearch && (
-        <div className="sticky top-0 z-30 -mx-1 mb-5 bg-[var(--canvas)] px-1 pb-2 pt-1">
-          <div className="flex items-center gap-2 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-1.5 pr-2 sm:gap-3 sm:p-2 sm:pr-3">
-            <button type="button" aria-label="Back to the search" onClick={editSearch} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--ink)] hover:bg-[var(--inner)]">
+        <div className="sticky top-0 z-30 -mx-1 mb-2 bg-[var(--canvas)] px-1 pb-2 pt-1 sm:mb-5 max-md:fixed max-md:inset-x-0 max-md:mx-0 max-md:flex max-md:h-16 max-md:flex-col max-md:justify-center max-md:px-3 max-md:py-0">
+          <div className="mx-auto flex w-full max-w-2xl items-center gap-2">
+            <button
+              type="button"
+              aria-label="Back"
+              onClick={() => {
+                setSheet(null);
+                setSearched(null);
+                setEditingSearch(false);
+                setFormOpen(false);
+                window.scrollTo({ top: 0 });
+              }}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--ink)] hover:bg-[var(--inner)]"
+            >
               <PiArrowLeft aria-hidden className="h-5 w-5" />
             </button>
-            <button type="button" onClick={editSearch} className="min-w-0 flex-1 text-left">
-              <span className="block truncate text-base font-bold text-[var(--ink)]">{placeName || 'All properties'}</span>
-              <span className="block truncate text-sm font-normal text-[var(--muted)]">{stayLine(searched.occ)}</span>
+            <button
+              type="button"
+              onClick={editSearch}
+              aria-label="Change the search"
+              className="flex h-12 min-w-0 flex-1 items-center gap-3 rounded-full border border-[var(--line)] bg-[var(--surface)] pl-5 pr-1.5 text-left transition-colors hover:border-[var(--field-border)]"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-sm font-bold leading-5 text-[var(--ink)]">{placeName || 'All properties'}</span>
+                <span className="block truncate text-xs font-normal leading-4 text-[var(--muted)]">{stayLine(searched.occ)}</span>
+              </span>
+              <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--inner)] text-[var(--ink)]"><HiPencil className="h-4 w-4" /></span>
             </button>
-            <button type="button" onClick={editSearch} className="flex h-11 shrink-0 items-center gap-1.5 rounded-full px-3 text-sm font-bold text-[var(--ink)] hover:bg-[var(--inner)]">
-              <PiPencilSimpleBold aria-hidden className="h-4 w-4" /> Edit
+            <button
+              type="button"
+              aria-label="Filters"
+              onClick={() => {
+                setSheet(null);
+                setFormMode('filters');
+                setEditingSearch(true);
+                window.scrollTo({ top: 0 });
+              }}
+              className="relative flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--ink)] hover:bg-[var(--inner)]"
+            >
+              <PiSlidersHorizontalBold aria-hidden className="h-5 w-5" />
+              {chips.some((c) => c.active) && (
+                <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[11px] font-bold text-[var(--on-primary)]">
+                  {chips.filter((c) => c.active).length}
+                </span>
+              )}
             </button>
           </div>
 
-          <div className="relative mt-3">
-            <div role="toolbar" aria-label="Filters" className="flex gap-2 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-              {chips.map((c) => (
-                <button
-                  key={c.id}
-                  type="button"
-                  aria-expanded={sheet === c.id}
-                  onClick={() => openSheet(c.id)}
-                  className={`flex h-11 max-w-[16rem] shrink-0 items-center gap-1.5 rounded-full border px-4 text-sm font-bold text-[var(--ink)] transition-colors ${
-                    c.active ? 'border-[#d9de4f] bg-[#eef36b]/40' : 'border-[var(--field-border)] bg-[var(--surface)] hover:bg-[var(--inner)]'
-                  }`}
-                >
-                  <span className="truncate">{c.label}</span>
-                  <PiCaretDownBold aria-hidden className={`h-3.5 w-3.5 shrink-0 transition-transform ${sheet === c.id ? 'rotate-180' : ''}`} />
-                </button>
-              ))}
-              {chips.some((c) => c.active) && (
-                <button type="button" onClick={clearFilters} className="flex h-11 shrink-0 items-center rounded-full px-4 text-sm font-bold text-[var(--ink)] underline-offset-4 hover:underline">
-                  Clear all
-                </button>
-              )}
-            </div>
-
+          <div className="relative mt-3 empty:hidden">
             {sheet && (
               <>
                 {/* On a phone the filter slides up from the bottom; on a wider screen it drops down under the chips. */}
@@ -1446,7 +1518,7 @@ export function SearchPage() {
                   All categories
                 </button>
               )}
-              <h2 className="text-2xl text-[var(--ink)]">
+              <h2 className="text-2xl leading-tight text-[var(--ink)]">
                 {searching
                   ? 'Finding rooms'
                   : !searched
@@ -1486,10 +1558,7 @@ export function SearchPage() {
                   return byNumber ? units.map((unit, j) => renderPricedCard(room, priced, best && j === 0, unit)) : [renderCategoryCard(room, priced, units, best)];
                 })}</ul>
               ) : (
-                unavailable.length > 0 && <Message>No room fits this stay. {filtering ? 'Change what the room should have, or try' : 'Try'} other dates, {oneCategory ? 'another category, ' : oneType && 'another room type, '}or fewer guests in one room.</Message>
-              )}
-              {unavailable.length > 0 && shown.length > 0 && (
-                <p className="mt-4 text-sm text-[var(--muted)]">Not available for this stay: {unavailable.map((r) => r.roomTypeName).join(', ')}</p>
+                unavailable.length > 0 && <NoRooms text={filtering ? 'No room has everything you chose. Try fewer choices or other dates.' : 'No rooms free for this stay. Try other dates or fewer guests.'} onChange={editSearch} />
               )}
               {notAsked.length > 0 && (
                 <>
@@ -1555,6 +1624,31 @@ export function SearchPage() {
         </div>
       )}
     </AppShell>
+  );
+}
+
+/** The property's room categories in a row to swipe, before a search. Tapping one opens the search. */
+function SearchRoomStrip({ rooms, onPick }: { rooms: BrowseRoom[]; onPick: () => void }) {
+  if (rooms.length === 0) return null;
+  const name = rooms[0].resortName;
+  const sameProperty = rooms.every((r) => r.resortName === name);
+  return (
+    <section aria-label="Rooms" className="mt-6">
+      <h2 className="mb-3 text-lg font-bold text-[var(--ink)]">{sameProperty ? `Stay at ${name}` : 'Rooms to book'}</h2>
+      <ul className="flex snap-x snap-mandatory gap-3 overflow-x-auto pb-2 [scrollbar-width:none]">
+        {rooms.map((r) => (
+          <li key={`${r.resortId}-${r.roomTypeId}`} className="w-[44%] shrink-0 snap-start sm:w-[30%] lg:w-[22%] xl:w-[17%]">
+            <button type="button" onClick={onPick} className="block w-full text-left text-[var(--ink)]">
+              <div className="flex aspect-square items-center justify-center overflow-hidden rounded-[20px] bg-[var(--line)] text-[var(--muted)]">
+                {r.images[0] ? <Photo src={r.images[0]} alt="" sizes="45vw" className="h-full w-full object-cover" /> : <PiBedDuotone aria-hidden className="h-8 w-8" />}
+              </div>
+              <p className="mt-2 truncate text-sm font-bold">{r.roomTypeName}</p>
+              <p className="truncate text-xs font-normal text-[var(--muted)]">{r.indicativePricePerNight > 0 ? `From ${inr(r.indicativePricePerNight)} a night` : (r.guestsText ?? '')}</p>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

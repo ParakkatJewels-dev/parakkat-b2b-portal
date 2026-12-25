@@ -8,6 +8,7 @@ import { asyncHandler } from '../../utils/asyncHandler';
 import { pageQueryShape, searchQuery } from '../../utils/paging';
 import * as usersController from './users.controller';
 import { createUser, deleteUser, listUsers, setUserStatus, updateUser } from './users.service';
+import { ACTIVITY_CATEGORIES, ACTIVITY_ROLES, listActivity } from './activity';
 
 const roleEnum = z.enum(['ADMIN', 'SALES_MANAGER', 'SALES_EXECUTIVE', 'VERIFIER', 'AGENCY', 'AGENT']);
 const listUsersQuery = z.object({
@@ -38,6 +39,28 @@ usersRouter.get(
   validate({ query: listUsersQuery }),
   asyncHandler(async (req, res) => {
     res.json(await listUsers(listUsersQuery.parse(req.query)));
+  }),
+);
+
+const dayText = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use a yyyy-mm-dd date.');
+const activityQuery = z.object({
+  ...pageQueryShape,
+  search: searchQuery,
+  userId: z.string().uuid().optional(),
+  role: z.enum(ACTIVITY_ROLES).optional(),
+  category: z.enum(ACTIVITY_CATEGORIES).optional(),
+  from: dayText.optional(),
+  to: dayText.optional(),
+});
+
+/** The Activity Log: who did what in the portal, and when, in plain words. Full admins only. */
+usersRouter.get(
+  '/activity',
+  authenticate,
+  requireRole('ADMIN'),
+  validate({ query: activityQuery }),
+  asyncHandler(async (req, res) => {
+    res.json(await listActivity(activityQuery.parse(req.query)));
   }),
 );
 

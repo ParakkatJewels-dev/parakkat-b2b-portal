@@ -1,4 +1,6 @@
 import { useState } from 'react';
+import { PiXBold } from 'react-icons/pi';
+import { useSearchParams } from '../../lib/router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '../../components/layout/AppShell';
 import { Badge, Button, DataTable, Modal, PageHeader, SearchInput, Select, Stat, Toolbar, type Column } from '../../components/ui/kit';
@@ -12,14 +14,19 @@ import { useDebounced, usePage } from '../../hooks/usePage';
 
 export function AdminBookingsPage() {
   const qc = useQueryClient();
-  const [q, setQ] = useState('');
+  // Opened from an agency (View bookings): only that agency's bookings.
+  const [params, setParams] = useSearchParams();
+  const agencyId = params.get('agency') ?? undefined;
+  const agencyName = params.get('name') ?? 'this agency';
+  const [q, setQ] = useState(params.get('search') ?? '');
   const [cat, setCat] = useState('all');
   const search = useDebounced(q.trim());
-  const [page, setPage] = usePage(`${cat} ${search}`);
+  const [page, setPage] = usePage(`${cat} ${search} ${agencyId ?? ''}`);
   const query: bookingApi.BookingListQuery = {
     page,
     search: search || undefined,
     category: cat === 'all' ? undefined : (cat.toLowerCase() as Lowercase<Category>),
+    agencyId,
   };
   const { data, isLoading, isError, isPlaceholderData, refetch } = useQuery({
     queryKey: ['bookings', 'admin', query],
@@ -64,7 +71,25 @@ export function AdminBookingsPage() {
 
   return (
     <AppShell>
-      <PageHeader title="Booking Management" subtitle="Every booking across all agencies — search, filter and inspect." />
+      <PageHeader
+        title="Booking Management"
+        subtitle={agencyId ? `Bookings of ${agencyName}: search, filter and inspect.` : "Every booking across all agencies — search, filter and inspect."}
+      />
+
+      {agencyId && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-[#d9de4f] bg-[#eef36b]/25 px-4 py-3 text-sm text-[var(--ink)]">
+          <span>
+            Showing the bookings of <span className="font-bold">{agencyName}</span> only.
+          </span>
+          <button
+            type="button"
+            onClick={() => setParams({}, { replace: true })}
+            className="inline-flex items-center gap-1 font-bold underline underline-offset-2"
+          >
+            <PiXBold aria-hidden /> Show all bookings
+          </button>
+        </div>
+      )}
 
       {rebookItems.length > 0 && (
         <div className="mb-3 rounded-xl border border-amber-200 bg-amber-50 p-4">
@@ -116,10 +141,10 @@ export function AdminBookingsPage() {
       )}
 
       <div className="mb-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <Stat label="Total" value={<CountUp to={counts?.all ?? 0} />} tone="blue" />
-        <Stat label="Upcoming" value={<CountUp to={counts?.upcoming ?? 0} />} tone="blue" />
-        <Stat label="Pending" value={<CountUp to={counts?.pending ?? 0} />} tone="amber" />
-        <Stat label="Cancelled" value={<CountUp to={counts?.cancelled ?? 0} />} tone="red" />
+        <Stat label="Total" value={<CountUp to={counts?.all ?? 0} />} loading={isLoading} tone="blue" />
+        <Stat label="Upcoming" value={<CountUp to={counts?.upcoming ?? 0} />} loading={isLoading} tone="blue" />
+        <Stat label="Pending" value={<CountUp to={counts?.pending ?? 0} />} loading={isLoading} tone="amber" />
+        <Stat label="Cancelled" value={<CountUp to={counts?.cancelled ?? 0} />} loading={isLoading} tone="red" />
       </div>
 
       <Toolbar>

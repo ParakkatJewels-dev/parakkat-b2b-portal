@@ -55,3 +55,7 @@ export async function summaryPdf(req: Request, res: Response): Promise<void> {
   res.setHeader('Content-Disposition', `attachment; filename="${applicationNumber(application.id)}.pdf"`);
   res.send(pdf);
 }
+
+export async function lookupStatus(req: Request, res: Response): Promise<void> {
+  res.status(200).json(await onboardingService.lookupApplicationStatus(req.body.number, req.body.contact));
+}

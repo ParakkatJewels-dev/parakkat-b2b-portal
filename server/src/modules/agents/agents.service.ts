@@ -4,6 +4,8 @@ import { ApiError } from '../../utils/apiError';
 import { generateStrongPassword } from '../auth/passwordPolicy';
 import { getIdentity, withNewLogin } from '../../lib/identity';
 import { recordAuditLogSafe } from '../audit/audit.service';
+import { env } from '../../config/env';
+import { deliverNotification } from '../notifications/notification.service';
 
 export interface AgentActor {
   actorId: string;
@@ -182,8 +184,9 @@ export async function createAgent(input: CreateAgentInput, actor: AgentActor) {
     actorRole: actor.actorRole,
     after: { email: agent.email, agencyId },
   });
-  // Return the temp password once when the server generated it.
-  return { agent: shape(agent), tempPassword: input.password ? undefined : tempPassword };
+  const emailSent = await emailAgentLogin(agent.id, tempPassword, true);
+  // Return the password once, so the creator can share it if the email did not go out.
+  return { agent: shape(agent), tempPassword, emailSent };
 }
 
 export async function updateAgent(
@@ -222,11 +225,36 @@ export async function setAgentStatus(agentId: string, status: UserStatus, actor:
   return shape(agent);
 }
 
-export async function resetAgentPassword(agentId: string, actor: AgentActor) {
+/**
+ * Emails an agent their sign-in details (email only: the in-app inbox keeps copies, and a password must not be stored).
+ * Returns whether the email really went out.
+ */
+async function emailAgentLogin(agentId: string, password: string, isNew: boolean): Promise<boolean> {
+  const user = await prisma.user.findUnique({ where: { id: agentId }, select: { email: true, name: true, agency: { select: { legalName: true } } } });
+  if (!user) return false;
+  const channels = await deliverNotification({
+    payload: {
+      event: 'AGENT_LOGIN',
+      name: user.name,
+      agencyName: user.agency?.legalName ?? null,
+      loginUrl: `${env.APP_BASE_URL.replace(/\/+$/, '')}/login`,
+      email: user.email,
+      password,
+      isNew,
+    },
+    recipient: { email: user.email },
+    ref: { entityType: 'User', entityId: agentId },
+  });
+  return channels.includes('email');
+}
+
+/** A new password (the one given, or a generated one), emailed to the agent. Signs them out everywhere. */
+export async function resetAgentPassword(agentId: string, actor: AgentActor, password?: string) {
   await loadAgent(agentId, actor);
-  const tempPassword = genTempPassword();
+  const tempPassword = password ?? genTempPassword();
   await getIdentity().setPassword(agentId, tempPassword);
-  await prisma.user.update({ where: { id: agentId }, data: { mustChangePassword: true } });
+  // A password chosen by staff and emailed is kept; a generated one must be changed at first sign-in.
+  await prisma.user.update({ where: { id: agentId }, data: { mustChangePassword: !password } });
   await getIdentity().revokeUserSessions(agentId);
   await recordAuditLogSafe({
     entityType: 'User',
@@ -235,7 +263,8 @@ export async function resetAgentPassword(agentId: string, actor: AgentActor) {
     actorId: actor.actorId,
     actorRole: actor.actorRole,
   });
-  return { tempPassword };
+  const emailSent = await emailAgentLogin(agentId, tempPassword, false);
+  return { tempPassword, emailSent };
 }
 
 export async function forceLogout(agentId: string, actor: AgentActor) {

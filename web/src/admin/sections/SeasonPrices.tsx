@@ -1,6 +1,7 @@
 import { Fragment, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { PiCalendarPlusDuotone, PiPencilSimpleDuotone, PiPlusBold, PiTrashDuotone } from 'react-icons/pi';
+import { PiCalendarPlusDuotone, PiPlusBold, PiTrashDuotone } from 'react-icons/pi';
+import { HiPencil } from 'react-icons/hi2';
 import { Badge, Button, Field, Input, PageHeader, Select, inr } from '../../components/ui/kit';
 import { SeasonsSkeleton } from '../../components/ui/PageSkeletons';
 import * as pricingApi from '../../api/pricing.api';
@@ -323,7 +324,7 @@ function SeasonCard({ season, dates, now, selected, onSelect, onEdit }: { season
           <span className="break-words">{season.name}</span>
         </button>
         <Button className="relative z-10 shrink-0" aria-label={`Edit ${season.name}`} onClick={onEdit}>
-          <PiPencilSimpleDuotone aria-hidden className="h-4 w-4" />
+          <HiPencil aria-hidden className="h-4 w-4" />
           Edit
         </Button>
       </div>
@@ -382,7 +383,7 @@ function PriceTable({ card, season, onEdit }: { card: RateCard; season: { id: st
                   )}
                   <td className="px-4 py-3 text-right">
                     <Button aria-label={`Edit prices of ${room.roomTypeName}`} onClick={() => onEdit(room)}>
-                      <PiPencilSimpleDuotone aria-hidden className="h-4 w-4" />
+                      <HiPencil aria-hidden className="h-4 w-4" />
                       Edit
                     </Button>
                   </td>

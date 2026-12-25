@@ -1,32 +1,37 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PiCheckCircleFill, PiCircleBold, PiEyeBold, PiSealCheckFill, PiWarningBold } from 'react-icons/pi';
+import {
+  PiCheckCircleFill,
+  PiCircleBold,
+  PiEyeBold,
+  PiSealCheckFill,
+  PiWarningBold,
+} from 'react-icons/pi';
 import { Link, useParams } from '../lib/router';
 import { AppShell } from '../components/layout/AppShell';
 import { Skeleton, SkeletonForm } from '../components/ui/Skeleton';
 import { Badge, Button, Card, Field, Input, Modal, Select, inr, type Tone } from '../components/ui/kit';
 import * as adminApi from '../api/admin.api';
-import * as usersApi from '../api/users.api';
-import { useAuth } from '../hooks/useAuth';
 import { useStaffRole } from '../hooks/useStaffRole';
+import { RejectModal } from './RejectModal';
+import { NeedsInfoModal } from './NeedsInfoModal';
 import type { ApplicationDetail, ChecklistItem, DocumentRecord } from '../types/admin';
 import type { LifecycleState } from '../types/onboarding';
-import { formatPaymentTerms } from '../shared/format';
 import { AlertMessage } from '../components/ui/AlertMessage';
+import { PASSWORD_MIN, suggestPassword } from '../shared/password';
 
 /** The application states of Onboarding SOP §7, as the portal's lifecycle names them. */
 const STATE_LABEL: Record<LifecycleState, { label: string; tone: Tone }> = {
   DRAFT: { label: 'Draft', tone: 'slate' },
   VERIFICATION: { label: 'Submitted · checking', tone: 'sky' },
   REVIEW: { label: 'Under review', tone: 'amber' },
-  APPROVED: { label: 'Approved', tone: 'green' },
-  COMMERCIAL_CONFIGURATION: { label: 'Terms set · awaiting agreement', tone: 'violet' },
+  APPROVED: { label: 'Waiting for admin verification', tone: 'violet' },
+  COMMERCIAL_CONFIGURATION: { label: 'Waiting for admin verification', tone: 'violet' },
   ACTIVE: { label: 'Active', tone: 'green' },
   REJECTED: { label: 'Rejected', tone: 'red' },
   SUSPENDED: { label: 'Suspended', tone: 'red' },
 };
 
-const STATUS_TONE: Record<string, Tone> = { PASSED: 'green', FAILED: 'red', MANUAL_REVIEW: 'amber', REJECTED: 'red' };
 
 /** Onboarding SOP §3: what the reviewer checks before approving. */
 const CHECKLIST: { item: ChecklistItem; label: string; hint: string }[] = [
@@ -123,21 +128,35 @@ export function ApplicationDetailPage() {
 
   return (
     <AppShell>
-      <Link to="/admin/agencies?tab=pending" className="text-sm text-[var(--muted)] hover:text-[var(--ink)]">
-        ← Registrations
-      </Link>
-      <div className="mt-2 flex flex-wrap items-center gap-3">
+      <div className="flex flex-wrap items-center gap-3">
         <h1 className="text-[var(--ink)]">{app.legalName ?? 'Application'}</h1>
         <Badge tone={state.tone}>{state.label}</Badge>
       </div>
       {app.tradeName && app.tradeName !== app.legalName && (
-        <p className="mt-1 text-sm text-[var(--muted)]">Trades as {app.tradeName}</p>
+        <p className="mt-1 text-base text-[var(--muted)]">Trades as {app.tradeName}</p>
       )}
       {app.decisionReason && (
-        <p className="mt-2 text-sm text-[var(--muted)]">Reason: {app.decisionReason}</p>
+        <p className="mt-2 text-base text-[var(--muted)]">Reason: {app.decisionReason}</p>
       )}
 
       <AlertMessage message={error} onClose={() => setError(null)} />
+
+      {(app.duplicates?.length ?? 0) > 0 && (
+        <section className="mt-5 overflow-hidden rounded-2xl border border-[var(--line)] bg-[var(--surface)]">
+          <div className="flex flex-wrap items-center gap-3 px-5 py-4">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-300">
+              <PiWarningBold aria-hidden className="h-5 w-5" />
+            </span>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-lg font-bold text-[var(--ink)]">
+                Possible duplicate <span className="ml-1 rounded-full bg-amber-100 px-2 py-0.5 text-sm text-amber-800 dark:bg-amber-900/40 dark:text-amber-300">{app.duplicates!.length}</span>
+              </h2>
+              <p className="text-sm text-[var(--muted)]">Some of these details already exist elsewhere. Agents of the same agency can share its PAN and GSTIN, so this is only a warning: check each one before approving.</p>
+            </div>
+          </div>
+          <DuplicateList items={app.duplicates!} />
+        </section>
+      )}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <Card title="Agency">
@@ -179,37 +198,23 @@ export function ApplicationDetailPage() {
           <Row label="Bank account (masked)" value={app.bankAccount} />
           </Facts>
           <div className="mt-3 border-t border-[var(--line)] pt-3">
-            <span className="text-sm font-bold text-[var(--ink)]">Documents</span>
+            <span className="text-base font-bold text-[var(--ink)]">Documents</span>
             <ul className="mt-2 space-y-1.5">
               {app.documents.map((d) => (
-                <li key={d.id} className="flex items-center justify-between gap-3 text-sm">
+                <li key={d.id} className="flex items-center justify-between gap-3 text-base">
                   <span className="min-w-0 truncate text-[var(--ink)]">
                     {d.fileName ?? d.docType} <span className="text-[var(--muted)]">({d.docType.replace(/_/g, ' ').toLowerCase()})</span>
                   </span>
                   <button
                     type="button"
                     onClick={() => setViewing(d)}
-                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--line)] px-4 text-sm font-bold text-[var(--ink)] transition-colors hover:bg-[var(--inner)]"
+                    className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[var(--line)] px-4 text-base font-bold text-[var(--ink)] transition-colors hover:bg-[var(--inner)]"
                   >
                     <PiEyeBold aria-hidden className="h-4 w-4" /> View
                   </button>
                 </li>
               ))}
-              {app.documents.length === 0 && <li className="text-sm text-[var(--muted)]">No documents yet. Ask for proof if needed.</li>}
-            </ul>
-          </div>
-          <div className="mt-3 border-t border-[var(--line)] pt-3">
-            <span className="text-sm font-bold text-[var(--ink)]">Automatic checks</span>
-            <ul className="mt-2 space-y-1.5">
-              {app.verifications.map((v) => (
-                <li key={v.id} className="flex items-center justify-between text-sm">
-                  <span className="text-[var(--ink)]">{v.checkType.replace(/_/g, ' ')}</span>
-                  <Badge tone={STATUS_TONE[v.status] ?? 'slate'}>{v.status.replace(/_/g, ' ').toLowerCase()}</Badge>
-                </li>
-              ))}
-              {app.verifications.length === 0 && (
-                <li className="text-sm text-[var(--muted)]">None: no GSTIN, PAN or bank details to check. Verify by hand.</li>
-              )}
+              {app.documents.length === 0 && <li className="text-base text-[var(--muted)]">No documents yet. Ask for proof if needed.</li>}
             </ul>
           </div>
         </Card>
@@ -230,7 +235,7 @@ export function ApplicationDetailPage() {
               <Row label="Works with" value={potential.partnerships || null} />
             </Facts>
           ) : (
-            <p className="text-sm text-[var(--muted)]">Not shared. Ask during the call if it helps set the tier.</p>
+            <p className="text-base text-[var(--muted)]">Not shared. Ask during the call if it helps set the tier.</p>
           )}
         </Card>
       </div>
@@ -256,7 +261,7 @@ function SalesCheck({ app }: { app: ApplicationDetail }) {
   const mark = app.reviewChecklist?.SALES_VERIFIED;
   if (mark) {
     return (
-      <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm dark:border-emerald-900/50 dark:bg-emerald-950/30">
+      <div className="flex items-start gap-3 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-base dark:border-emerald-900/50 dark:bg-emerald-950/30">
         <PiSealCheckFill aria-hidden className="mt-0.5 h-5 w-5 shrink-0 text-emerald-600" />
         <div>
           <span className="block font-bold text-emerald-800 dark:text-emerald-300">
@@ -270,9 +275,9 @@ function SalesCheck({ app }: { app: ApplicationDetail }) {
     );
   }
   return (
-    <div className="rounded-2xl border border-[var(--line)] bg-[var(--inner)] p-4 text-sm text-[var(--muted)]">
+    <div className="rounded-2xl border border-[var(--line)] bg-[var(--inner)] p-4 text-base text-[var(--muted)]">
       {staffRole
-        ? 'Step 1 of 2: do the four checks below, then approve. An admin checks it again and gives the final approval.'
+        ? 'Step 1 of 2: do the four checks below, then verify and submit. An admin checks it again and gives the final approval.'
         : 'Not approved by sales yet. You can still do the checks and approve it yourself.'}
     </div>
   );
@@ -283,10 +288,28 @@ function ReviewChecklist({ app, pending, run }: { app: ApplicationDetail; pendin
   const checklist = app.reviewChecklist ?? {};
   const allDone = CHECKLIST.every(({ item }) => checklist[item]?.done);
   const [notes, setNotes] = useState<Partial<Record<ChecklistItem, string>>>({});
+  const [asking, setAsking] = useState(false);
+  const [rejecting, setRejecting] = useState(false);
+  const [askingInfo, setAskingInfo] = useState(false);
   const duplicates = app.duplicates ?? [];
+  const needsInfo = checklist.NEEDS_INFO;
   return (
     <Card title="Review checklist">
-      <p className="-mt-2 mb-4 text-sm text-[var(--muted)]">
+      {needsInfo && (
+        <div className="mb-5 flex flex-wrap items-start justify-between gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 dark:border-amber-700 dark:bg-amber-950/30">
+          <div className="min-w-0 flex-1">
+            <p className="text-base font-bold text-amber-800 dark:text-amber-300">Needs information from the agency</p>
+            <p className="mt-1 text-base text-[var(--ink)]">{needsInfo.reason}</p>
+            <p className="mt-1 text-sm text-[var(--muted)]">
+              Asked by {needsInfo.byName ?? 'staff'} on {new Date(needsInfo.at).toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric' })}
+            </p>
+          </div>
+          <Button disabled={pending} onClick={() => run(() => adminApi.infoReceived(app.id))}>
+            <PiCheckCircleFill aria-hidden className="h-5 w-5" /> Mark as received
+          </Button>
+        </div>
+      )}
+      <p className="-mt-2 mb-4 text-base text-[var(--muted)]">
         Tick each check once done, with a short note on the evidence. Approval needs all four.
       </p>
       <ul className="space-y-4">
@@ -304,9 +327,9 @@ function ReviewChecklist({ app, pending, run }: { app: ApplicationDetail; pendin
                   )}
                   <div className="min-w-0">
                     <span className="block font-bold text-[var(--ink)]">{label}</span>
-                    <span className="block text-sm text-[var(--muted)]">{hint}</span>
+                    <span className="block text-base text-[var(--muted)]">{hint}</span>
                     {entry && (
-                      <span className="mt-1 block text-xs text-[var(--muted)]">
+                      <span className="mt-1 block text-sm text-[var(--muted)]">
                         {entry.done ? 'Ticked' : 'Unticked'} by {entry.byName ?? 'staff'} on{' '}
                         {new Date(entry.at).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}
                       </span>
@@ -329,26 +352,15 @@ function ReviewChecklist({ app, pending, run }: { app: ApplicationDetail; pendin
                 onChange={(e) => setNotes((prev) => ({ ...prev, [item]: e.target.value }))}
               />
               {item === 'DUPLICATE_CHECKED' && (
-                <div className="mt-3 text-sm">
+                <div className="mt-3 text-base">
                   {duplicates.length === 0 ? (
-                    <span className="text-[var(--muted)]">No other registration shares this phone, email, name or GSTIN.</span>
+                    <span className="text-[var(--muted)]">No other registration, agency or login shares this phone, email, name, GSTIN or PAN.</span>
                   ) : (
                     <>
                       <span className="inline-flex items-center gap-1.5 font-bold text-amber-700 dark:text-amber-400">
-                        <PiWarningBold aria-hidden /> Possible duplicates: look into these, do not merge.
+                        <PiWarningBold aria-hidden /> Possible duplicates (shown at the top of the page): look into these, do not merge.
                       </span>
-                      <ul className="mt-1.5 space-y-1">
-                        {duplicates.map((d) => (
-                          <li key={d.id}>
-                            <Link to={`/admin/applications/${d.id}`} className="font-semibold text-[var(--ink)] underline-offset-4 hover:underline">
-                              {d.legalName ?? 'Unnamed'}
-                            </Link>{' '}
-                            <span className="text-[var(--muted)]">
-                              · {STATE_LABEL[d.lifecycleState].label} · same {d.matchedOn.join(', ')}
-                            </span>
-                          </li>
-                        ))}
-                      </ul>
+                      <DuplicateList items={duplicates} />
                     </>
                   )}
                 </div>
@@ -358,12 +370,58 @@ function ReviewChecklist({ app, pending, run }: { app: ApplicationDetail; pendin
         })}
       </ul>
       {staffRole && !checklist.SALES_VERIFIED && (
-        <div className="mt-5 flex flex-wrap items-center gap-3 border-t border-[var(--line)] pt-5">
-          <Button variant="primary" disabled={pending || !allDone} onClick={() => run(() => adminApi.salesVerify(app.id))}>
-            Approve · send to admin
-          </Button>
-          {!allDone && <span className="text-sm text-[var(--muted)]">Tick all four checks first.</span>}
+        <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[var(--line)] pt-5">
+          <span className="text-base text-[var(--muted)]">
+            {allDone ? 'All four checks done. The admin gives the final approval.' : 'Tick all four checks first.'}
+          </span>
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            {(app.lifecycleState === 'VERIFICATION' || app.lifecycleState === 'REVIEW') && (
+              <>
+                <Button variant="danger" disabled={pending} onClick={() => setRejecting(true)}>
+                  Reject
+                </Button>
+                <Button disabled={pending} onClick={() => setAskingInfo(true)}>
+                  Ask for information
+                </Button>
+              </>
+            )}
+            <Button variant="primary" disabled={pending || !allDone} onClick={() => setAsking(true)}>
+              <PiSealCheckFill aria-hidden className="h-5 w-5" />
+              Verify &amp; submit for final approval
+            </Button>
+          </div>
         </div>
+      )}
+      {rejecting && (
+        <RejectModal
+          name={app.legalName}
+          pending={pending}
+          onClose={() => setRejecting(false)}
+          onConfirm={(text) => {
+            run(() => adminApi.reject(app.id, text));
+            setRejecting(false);
+          }}
+        />
+      )}
+      {askingInfo && (
+        <NeedsInfoModal
+          name={app.repName || app.legalName}
+          pending={pending}
+          onClose={() => setAskingInfo(false)}
+          onConfirm={(text) => {
+            run(() => adminApi.askForInfo(app.id, text));
+            setAskingInfo(false);
+          }}
+        />
+      )}
+      {asking && (
+        <LoginPasswordModal
+          app={app}
+          title="Verify and open the agency's login"
+          confirmLabel="Verify and send email"
+          onConfirm={(password, tier) => adminApi.salesVerify(app.id, password, tier)}
+          onClose={() => setAsking(false)}
+        />
       )}
     </Card>
   );
@@ -372,88 +430,174 @@ function ReviewChecklist({ app, pending, run }: { app: ApplicationDetail; pendin
 function Actions({ app, pending, run }: { app: ApplicationDetail; pending: boolean; run: (fn: () => Promise<unknown>) => void }) {
   const staffRole = useStaffRole();
   const state = app.lifecycleState;
-  const [rejectReason, setRejectReason] = useState('');
-  const [infoReason, setInfoReason] = useState('');
-  const [signingUrl, setSigningUrl] = useState<string | null>(null);
-  const open = CHECKLIST.filter(({ item }) => !app.reviewChecklist?.[item]?.done);
+  const [rejecting, setRejecting] = useState(false);
+  const [reason, setReason] = useState('');
+  const [asking, setAsking] = useState(false);
+  const [confirming, setConfirming] = useState(false);
+  const [askingInfo, setAskingInfo] = useState(false);
+  // The tier the agency goes live on: the one sales chose, else its current one; the admin can change it here.
+  const [tier, setTier] = useState(app.reviewChecklist?.TIER?.tier ?? app.agency?.commercialConfigurations[0]?.tier ?? '');
+  const { data: tiers } = useQuery({ queryKey: ['tiers'], queryFn: adminApi.listTiers, enabled: !staffRole });
+  const decided = state === 'APPROVED' || state === 'COMMERCIAL_CONFIGURATION';
+  // Checks only matter before the approval; an approved registration has done them all.
+  const open = decided ? [] : CHECKLIST.filter(({ item }) => !app.reviewChecklist?.[item]?.done);
+  const readyToActivate = decided || !!app.reviewChecklist?.SALES_VERIFIED;
 
   return (
     <>
-      {(state === 'VERIFICATION' || state === 'REVIEW') && !(staffRole && app.reviewChecklist?.SALES_VERIFIED) && (
-        <Card title={staffRole ? 'Other options' : 'Final decision'}>
-          <div className="space-y-5">
-            {staffRole ? (
-              <p className="text-sm text-[var(--muted)]">Use Approve in the checklist above. Only an admin can reject. You can ask the agency for missing information.</p>
-            ) : (
-              <div>
-                <Button variant="primary" disabled={pending || open.length > 0} onClick={() => run(() => adminApi.approve(app.id))}>
-                  {app.reviewChecklist?.SALES_VERIFIED ? 'Final approve' : 'Approve'}
-                </Button>
-                {open.length > 0 && (
-                  <p className="mt-2 text-sm text-[var(--muted)]">Tick {open.map((c) => c.label.toLowerCase()).join(', ')} first.</p>
-                )}
-              </div>
-            )}
-            <div className={`flex flex-wrap items-end gap-2 ${staffRole ? '' : 'border-t border-[var(--line)] pt-5'}`}>
-              <Field label="Needs information">
-                <Input className="sm:w-96" value={infoReason} onChange={(e) => setInfoReason(e.target.value)} placeholder="What the agency should send or correct" />
-              </Field>
-              <Button disabled={pending || infoReason.trim().length < 3} onClick={() => run(() => adminApi.requestResubmission(app.id, { reason: infoReason.trim() }))}>
-                Ask for it
-              </Button>
-            </div>
-            {!staffRole && (
-            <div className="flex flex-wrap items-end gap-2 border-t border-[var(--line)] pt-5">
-              <Field label="Reject">
-                <Input className="sm:w-96" value={rejectReason} onChange={(e) => setRejectReason(e.target.value)} placeholder="Reason (the agency sees it)" />
-              </Field>
-              <Button variant="danger" disabled={pending || rejectReason.trim().length < 3} onClick={() => run(() => adminApi.reject(app.id, rejectReason.trim()))}>
+      {(state === 'VERIFICATION' || state === 'REVIEW' || decided) && !staffRole && (
+        <Card title="Final decision">
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <p className="text-base text-[var(--muted)]">
+              {open.length > 0
+                ? `Tick ${open.map((c) => c.label.toLowerCase()).join(', ')} first.`
+                : readyToActivate
+                  ? 'All checks done. Approving makes the agency active, and it can sign in and book.'
+                  : 'All checks done. Approving opens the agency\'s login, emails the password and makes it active.'}
+            </p>
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              <Button variant="danger" disabled={pending} onClick={() => setRejecting(true)}>
                 Reject
               </Button>
+              {!decided && (
+                <Button disabled={pending} onClick={() => setAskingInfo(true)}>
+                  Ask for information
+                </Button>
+              )}
+              <Button
+                variant="primary"
+                disabled={pending || open.length > 0}
+                onClick={() => (readyToActivate ? setConfirming(true) : setAsking(true))}
+              >
+                <PiCheckCircleFill aria-hidden className="h-5 w-5" />
+                {readyToActivate ? 'Final approve' : 'Approve'}
+              </Button>
             </div>
-            )}
           </div>
+          {askingInfo && (
+            <NeedsInfoModal
+              name={app.repName || app.legalName}
+              pending={pending}
+              onClose={() => setAskingInfo(false)}
+              onConfirm={(text) => {
+                run(() => adminApi.askForInfo(app.id, text));
+                setAskingInfo(false);
+              }}
+            />
+          )}
+          {asking && (
+            <LoginPasswordModal
+              app={app}
+              title="Approve and open the agency's login"
+              confirmLabel="Approve and send email"
+              onConfirm={(password, tier) => adminApi.approve(app.id, password, tier)}
+              onClose={() => setAsking(false)}
+            />
+          )}
+          {confirming && (
+            <Modal
+              title="Give the final approval?"
+              onClose={() => setConfirming(false)}
+              footer={
+                <>
+                  <Button onClick={() => setConfirming(false)}>Cancel</Button>
+                  <Button
+                    variant="primary"
+                    disabled={pending || !tier}
+                    onClick={() => {
+                      run(() => adminApi.approve(app.id, undefined, tier));
+                      setConfirming(false);
+                    }}
+                  >
+                    <PiCheckCircleFill aria-hidden className="h-5 w-5" />
+                    Final approve
+                  </Button>
+                </>
+              }
+            >
+              <p className="text-base text-[var(--muted)]">
+                <span className="font-bold text-[var(--ink)]">{app.legalName ?? 'This registration'}</span> becomes active on the tier below, prepaid. It can sign in and book straight away.
+              </p>
+              <dl className="mt-4 divide-y divide-[var(--line)] rounded-xl border border-[var(--line)] text-base">
+                {app.reviewChecklist?.SALES_VERIFIED && (
+                <div className="flex justify-between gap-4 px-4 py-3">
+                  <dt className="text-[var(--muted)]">Verified by sales</dt>
+                  <dd className="font-semibold text-[var(--ink)]">
+                    {app.reviewChecklist?.SALES_VERIFIED?.byName ?? 'Sales'}
+                    {app.reviewChecklist?.SALES_VERIFIED?.at &&
+                      ` · ${new Date(app.reviewChecklist.SALES_VERIFIED.at).toLocaleDateString('en-IN', { dateStyle: 'medium' })}`}
+                  </dd>
+                </div>
+                )}
+                <div className="flex justify-between gap-4 px-4 py-3">
+                  <dt className="self-center text-[var(--muted)]">Tier</dt>
+                  <dd>
+                    <Select
+                      value={tier}
+                      onChange={setTier}
+                      className="h-10 cursor-pointer rounded-xl bg-[var(--inner)] px-3 text-base font-semibold text-[var(--ink)]"
+                      options={[
+                        ...(tier ? [] : [{ value: '', label: 'Select tier' }]),
+                        ...Object.entries((tiers ?? {}) as Record<string, { markupPct: number }>).map(([code, p]) => ({
+                          value: code,
+                          label: `Tier ${code} · ${p.markupPct}% markup`,
+                        })),
+                      ]}
+                    />
+                  </dd>
+                </div>
+              </dl>
+            </Modal>
+          )}
+          {rejecting && (
+            <Modal
+              title="Reject this registration"
+              onClose={() => setRejecting(false)}
+              footer={
+                <>
+                  <Button onClick={() => setRejecting(false)}>Cancel</Button>
+                  <Button
+                    variant="danger"
+                    disabled={pending || reason.trim().length < 3}
+                    onClick={() => {
+                      const text = reason.trim();
+                      run(() => adminApi.reject(app.id, text));
+                      setRejecting(false);
+                      setReason('');
+                    }}
+                  >
+                    Reject
+                  </Button>
+                </>
+              }
+            >
+              <p className="mb-3 text-base text-[var(--muted)]">
+                The agency sees this reason and cannot sign in.
+              </p>
+              <textarea
+                rows={4}
+                autoFocus
+                value={reason}
+                onChange={(e) => setReason(e.target.value)}
+                placeholder="Reason for rejecting"
+                className="w-full resize-none rounded-xl bg-[var(--inner)] px-3.5 py-2.5 text-base text-[var(--ink)] outline-none ring-1 ring-inset ring-transparent placeholder:text-[var(--muted)] focus:ring-[var(--accent)]"
+              />
+            </Modal>
+          )}
         </Card>
       )}
 
       {staffRole && (state === 'APPROVED' || state === 'COMMERCIAL_CONFIGURATION') && (
         <Card title="Next steps">
-          <p className="text-sm text-[var(--muted)]">Approved. An admin sets up the commercial terms and activates the agency.</p>
+          <p className="text-base text-[var(--muted)]">Waiting for admin verification. The agency becomes active once an admin approves it.</p>
         </Card>
       )}
 
-      {!staffRole && (state === 'APPROVED' || state === 'COMMERCIAL_CONFIGURATION') && <CommercialSetup app={app} pending={pending} run={run} />}
-
-      {!staffRole && state === 'COMMERCIAL_CONFIGURATION' && (
-        <Card title="Agreement & activation">
-          <p className="-mt-2 mb-4 text-sm text-[var(--muted)]">
-            The agency accepts the versioned terms by signing. Rates and booking stay closed until it is active.
-          </p>
-          <div className="flex flex-wrap items-center gap-3">
-            <Button
-              variant="primary"
-              disabled={pending}
-              onClick={() =>
-                run(async () => {
-                  const res = await adminApi.sendAgreement(app.id);
-                  setSigningUrl(res.signingUrl);
-                })
-              }
-            >
-              Send agreement
-            </Button>
-            <Button disabled={pending} onClick={() => run(() => adminApi.activate(app.id))}>
-              Activate (after signing)
-            </Button>
-          </div>
-          {signingUrl && <p className="mt-3 break-all text-xs text-[var(--muted)]">Signing link: {signingUrl}</p>}
-        </Card>
-      )}
 
       {app.agency && (state === 'ACTIVE' || state === 'SUSPENDED') && (
         <Card title="Agency">
           <div className="flex flex-wrap items-center gap-3">
-            <Link to={`/admin/agencies/${app.agency.id}`} className="inline-flex h-11 items-center rounded-full px-5 text-sm font-bold text-[var(--ink)] ring-1 ring-inset ring-[var(--line)] hover:bg-[var(--inner)]">
+            <Link to={`/admin/agencies/${app.agency.id}`} className="inline-flex h-11 items-center rounded-full px-5 text-base font-bold text-[var(--ink)] ring-1 ring-inset ring-[var(--line)] hover:bg-[var(--inner)]">
               Open agency
             </Link>
             {state === 'ACTIVE' ? (
@@ -472,132 +616,6 @@ function Actions({ app, pending, run }: { app: ApplicationDetail; pending: boole
   );
 }
 
-/** Onboarding SOP §5-6: tier (C by default), payment, credit, cancellation terms, owner and contract. */
-function CommercialSetup({ app, pending, run }: { app: ApplicationDetail; pending: boolean; run: (fn: () => Promise<unknown>) => void }) {
-  const { user } = useAuth();
-  const current = app.agency?.commercialConfigurations[0];
-  const { data: tiers } = useQuery({ queryKey: ['tiers'], queryFn: adminApi.listTiers });
-  const { data: staff } = useQuery({
-    queryKey: ['users', 'staff-for-manager'],
-    queryFn: () => usersApi.listUsers({ page: 1, role: 'ADMIN', status: 'ACTIVE' }),
-    enabled: user?.role === 'ADMIN',
-    retry: false,
-  });
-
-  const [tier, setTier] = useState(current?.tier ?? 'C');
-  const [paymentMode, setPaymentMode] = useState<'PREPAY' | 'CREDIT'>(current?.paymentMode ?? 'PREPAY');
-  const [creditLimit, setCreditLimit] = useState(current ? String(Number(current.creditLimit)) : '');
-  const [creditPeriod, setCreditPeriod] = useState(current?.creditPeriodDays != null ? String(current.creditPeriodDays) : '');
-  const [cancellation, setCancellation] = useState(current?.cancellationTerms ?? '');
-  const [manager, setManager] = useState(app.agency?.relationshipManagerId ?? '');
-  const [version, setVersion] = useState(app.agency?.agreementVersion ?? 'v1.0');
-  const [validUntil, setValidUntil] = useState(app.agency?.contractValidUntil?.slice(0, 10) ?? '');
-
-  // A new tier brings its own payment mode, until the admin changes it.
-  const preset = (tiers as Record<string, { paymentMode: 'PREPAY' | 'CREDIT' }> | undefined)?.[tier];
-  useEffect(() => {
-    if (!current && preset) setPaymentMode(preset.paymentMode);
-  }, [preset, current]);
-
-  const credit = paymentMode === 'CREDIT';
-  return (
-    <Card title="Commercial setup">
-      <p className="-mt-2 mb-4 text-sm text-[var(--muted)]">
-        New partners start on tier C, prepaid. Credit needs finance approval first. The agency never picks its own rates.
-      </p>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <Field label="Tier">
-          <Select
-            value={tier}
-            onChange={setTier}
-            className="h-10 w-full cursor-pointer rounded-xl bg-[var(--inner)] px-3 text-sm text-[var(--ink)]"
-            options={Object.keys(tiers ?? { C: 1 }).map((t) => ({ value: t, label: `Tier ${t}` }))}
-          />
-        </Field>
-        <Field label="Payment">
-          <Select
-            value={paymentMode}
-            onChange={(v) => setPaymentMode(v as 'PREPAY' | 'CREDIT')}
-            className="h-10 w-full cursor-pointer rounded-xl bg-[var(--inner)] px-3 text-sm text-[var(--ink)]"
-            options={[
-              { value: 'PREPAY', label: 'Prepaid' },
-              { value: 'CREDIT', label: 'Credit (finance approved)' },
-            ]}
-          />
-        </Field>
-        <Field label="Relationship manager">
-          <Select
-            value={manager}
-            onChange={setManager}
-            className="h-10 w-full cursor-pointer rounded-xl bg-[var(--inner)] px-3 text-sm text-[var(--ink)]"
-            options={[
-              { value: '', label: 'Not assigned' },
-              ...(staff?.items ?? []).map((u) => ({ value: u.id, label: u.name || u.email })),
-            ]}
-          />
-        </Field>
-        {credit && (
-          <>
-            <Field label="Credit limit (₹)">
-              <Input inputMode="numeric" value={creditLimit} onChange={(e) => setCreditLimit(e.target.value.replace(/\D/g, ''))} placeholder="Tier default" />
-            </Field>
-            <Field label="Credit period (days)">
-              <Input inputMode="numeric" value={creditPeriod} onChange={(e) => setCreditPeriod(e.target.value.replace(/\D/g, '').slice(0, 3))} placeholder="e.g. 15" />
-            </Field>
-          </>
-        )}
-        <Field label="Agreement version">
-          <Input value={version} maxLength={50} onChange={(e) => setVersion(e.target.value)} placeholder="e.g. v1.0" />
-        </Field>
-        <Field label="Contract valid until">
-          <Input type="date" value={validUntil} onChange={(e) => setValidUntil(e.target.value)} />
-        </Field>
-      </div>
-      <div className="mt-4">
-        <Field label="Cancellation, refund and amendment terms">
-          <textarea
-            value={cancellation}
-            maxLength={2000}
-            rows={3}
-            onChange={(e) => setCancellation(e.target.value)}
-            placeholder="e.g. Free cancellation up to 15 days before arrival; 50% after; no refund within 3 days"
-            className="w-full rounded-xl bg-[var(--inner)] px-3.5 py-2.5 text-sm text-[var(--ink)] outline-none placeholder:text-[var(--muted)]"
-          />
-        </Field>
-      </div>
-      {current && (
-        <p className="mt-3 text-sm text-[var(--muted)]">
-          Now: tier {current.tier} · {current.paymentMode === 'CREDIT' ? `credit ${inr(Number(current.creditLimit))}` : 'prepaid'} ·{' '}
-          {formatPaymentTerms(current.paymentTerms)}
-        </p>
-      )}
-      <Button
-        variant="primary"
-        className="mt-4"
-        disabled={pending}
-        onClick={() =>
-          run(() =>
-            adminApi.setCommercialConfig(
-              app.id,
-              tier,
-              { paymentMode, ...(credit && creditLimit ? { creditLimit: Number(creditLimit) } : {}), ...(!credit && { creditLimit: 0 }) },
-              {
-                creditPeriodDays: credit && creditPeriod ? Number(creditPeriod) : null,
-                cancellationTerms: cancellation.trim() || null,
-                relationshipManagerId: manager || null,
-                agreementVersion: version.trim() || null,
-                contractValidUntil: validUntil || null,
-              },
-            ),
-          )
-        }
-      >
-        Save terms
-      </Button>
-    </Card>
-  );
-}
-
 /** Shows one uploaded proof inside the page: a PDF in a frame, a photo as an image. */
 function DocumentViewer({ applicationId, doc, onClose }: { applicationId: string; doc: DocumentRecord; onClose: () => void }) {
   const { data: url, isLoading, isError } = useQuery({
@@ -609,8 +627,8 @@ function DocumentViewer({ applicationId, doc, onClose }: { applicationId: string
   const isImage = (doc.contentType ?? '').startsWith('image/') || /\.(jpe?g|png)$/i.test(name);
   return (
     <Modal large closeOutside={false} title={`${doc.docType.replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase())} · ${name}`} onClose={onClose}>
-      {isLoading && <div className="flex h-[70vh] items-center justify-center text-sm text-[var(--muted)]">Loading the document…</div>}
-      {isError && <div className="flex h-40 items-center justify-center text-sm text-red-600">The document could not be opened. Please try again.</div>}
+      {isLoading && <div className="flex h-[70vh] items-center justify-center text-base text-[var(--muted)]">Loading the document…</div>}
+      {isError && <div className="flex h-40 items-center justify-center text-base text-red-600">The document could not be opened. Please try again.</div>}
       {url && (isImage ? (
         <img src={url} alt={name} className="mx-auto max-h-[75vh] w-auto rounded-xl border border-[var(--line)]" />
       ) : (
@@ -630,8 +648,218 @@ function Row({ label, value, wide }: { label: string; value: ReactNode | null; w
   const empty = value === null || value === undefined || value === '';
   return (
     <div className={`min-w-0 ${wide ? 'sm:col-span-2' : ''}`}>
-      <dt className="text-[13px] text-[var(--muted)]">{label}</dt>
-      <dd className={`mt-1 break-words text-[15px] ${empty ? 'text-[var(--muted)]' : 'font-semibold text-[var(--ink)]'}`}>{empty ? '—' : value}</dd>
+      <dt className="text-[15px] text-[var(--muted)]">{label}</dt>
+      <dd className={`mt-1 break-words text-[17px] ${empty ? 'text-[var(--muted)]' : 'font-semibold text-[var(--ink)]'}`}>{empty ? '—' : value}</dd>
+    </div>
+  );
+}
+
+
+/**
+ * Approving opens the agency's login: this window shows the password it will get, which can be changed,
+ * and sends it to the agency by email in the welcome message.
+ */
+
+function LoginPasswordModal({
+  app,
+  title,
+  confirmLabel,
+  onConfirm,
+  onClose,
+}: {
+  app: ApplicationDetail;
+  title: string;
+  confirmLabel: string;
+  onConfirm: (password: string, tier: string) => Promise<{ loginEmail: string | null; emailSent: boolean }>;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const [password, setPassword] = useState(suggestPassword);
+  // No default: the tier is picked by hand every time.
+  const [tier, setTier] = useState('');
+  const { data: tiers } = useQuery({ queryKey: ['tiers'], queryFn: adminApi.listTiers });
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [sentTo, setSentTo] = useState<string | null>(null);
+  const [delivered, setDelivered] = useState(true);
+  const email = app.businessContactEmail ?? app.repEmail ?? '';
+  const tooShort = password.trim().length < PASSWORD_MIN;
+
+  async function confirm() {
+    setBusy(true);
+    setError(null);
+    try {
+      const res = await onConfirm(password.trim(), tier);
+      setSentTo(res.loginEmail ?? email);
+      setDelivered(res.emailSent);
+      for (const key of [['application', app.id], ['applications'], ['agencies'], ['admin-summary']]) {
+        queryClient.invalidateQueries({ queryKey: key });
+      }
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (sentTo) {
+    return (
+      <Modal title="Approved" onClose={onClose} footer={<Button variant="primary" onClick={onClose}>Done</Button>}>
+        {delivered ? (
+          <div className="flex items-start gap-3">
+            <PiCheckCircleFill className="mt-0.5 h-6 w-6 shrink-0 text-emerald-600" />
+            <p className="text-base">
+              The welcome email with the sign-in details has been sent to <strong>{sentTo}</strong>. The agency can sign in now.
+            </p>
+          </div>
+        ) : (
+          <div className="space-y-3">
+            <div className="flex items-start gap-3">
+              <PiWarningBold className="mt-0.5 h-6 w-6 shrink-0 text-amber-600" />
+              <p className="text-base">
+                The login is ready, but <strong>the email could not be sent</strong>. Share these details with the agency yourself.
+              </p>
+            </div>
+            <div className="rounded-xl bg-[var(--inner)] px-4 py-3 text-base">
+              <div>Email: <strong>{sentTo}</strong></div>
+              <div>Password: <strong className="font-mono">{password.trim()}</strong></div>
+            </div>
+          </div>
+        )}
+      </Modal>
+    );
+  }
+
+  return (
+    <Modal
+      title={title}
+      closeOutside={false}
+      onClose={busy ? () => undefined : onClose}
+      footer={
+        <>
+          <Button onClick={onClose} disabled={busy}>Cancel</Button>
+          <Button variant="primary" onClick={confirm} disabled={busy || tooShort || !tier}>
+            {busy ? 'Sending…' : confirmLabel}
+          </Button>
+        </>
+      }
+    >
+      <div className="space-y-4">
+        <p className="text-base text-[var(--muted)]">
+          These sign-in details will be emailed to {app.legalName ?? 'the agency'}.
+        </p>
+        <Field label="Tier *">
+          <select
+            value={tier}
+            onChange={(e) => setTier(e.target.value)}
+            // choice-select: the project's roomy list with dividers, the markup at the right and a tick.
+            className={`choice-select tier-select w-full cursor-pointer rounded-xl bg-[var(--inner)] px-4 py-3 text-base outline-none ring-1 ring-inset focus:ring-[var(--accent)] ${tier ? 'font-semibold text-[var(--ink)] ring-transparent' : 'text-[var(--muted)] ring-amber-300'}`}
+          >
+            {/* The prompt shows in the box only, never as a row in the list. */}
+            <option value="" disabled hidden>Select tier</option>
+            {Object.entries(tiers ?? {}).map(([code, p]) => (
+              <option key={code} value={code} data-note={`${p.markupPct}% markup`}>
+                Tier {code}
+              </option>
+            ))}
+          </select>
+        </Field>
+        <Field label="Password">
+          <div className="flex gap-2">
+            <Input
+              type="text"
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              autoComplete="off"
+              spellCheck={false}
+              className="font-mono text-base"
+            />
+            <Button type="button" onClick={() => setPassword(suggestPassword())} disabled={busy}>
+              New
+            </Button>
+          </div>
+        </Field>
+        {tooShort && <p className="text-base text-red-600">The password needs at least {PASSWORD_MIN} characters.</p>}
+        {error && <AlertMessage message={error} />}
+      </div>
+    </Modal>
+  );
+}
+
+
+
+/** SOME_STATUS -> Some status, for values without a label of their own. */
+const titleCase = (v: string) => v.charAt(0) + v.slice(1).toLowerCase().replace(/_/g, ' ');
+
+/** Each place the same details already exist, one row each: what it is, who is behind it, its status, and what matches. */
+function DuplicateList({ items }: { items: NonNullable<ApplicationDetail['duplicates']> }) {
+  return (
+    <div className="overflow-x-auto border-t border-[var(--line)]">
+      <table className="w-full text-left text-[15px]">
+        <thead>
+          <tr className="bg-[var(--inner)] text-[13px] text-[var(--muted)]">
+            <th className="px-5 py-2.5 font-semibold">Already exists as</th>
+            <th className="px-5 py-2.5 font-semibold">Person and contact</th>
+            <th className="px-5 py-2.5 font-semibold">Status</th>
+            <th className="px-5 py-2.5 font-semibold">Same details</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-[var(--line)]">
+          {items.map((d) => {
+            const to =
+              d.kind === 'agency' || (d.kind === 'user' && d.agencyId)
+                ? `/admin/agencies/${d.agencyId}`
+                : d.kind === 'user'
+                  ? null
+                  : `/admin/applications/${d.applicationId ?? d.id}`;
+            const where =
+              d.kind === 'application' || !d.kind
+                ? d.lifecycleState
+                  ? (STATE_LABEL[d.lifecycleState]?.label ?? titleCase(d.lifecycleState))
+                  : null
+                : d.status
+                  ? titleCase(d.status)
+                  : null;
+            const matches = d.matches ?? d.matchedOn.map((field) => ({ field, value: '' }));
+            const name = d.legalName ?? 'Unnamed';
+            return (
+              <tr key={`${d.kind ?? 'application'}-${d.id}`} className="align-top">
+                <td className="px-5 py-3">
+                  {to ? (
+                    <Link to={to} className="font-bold text-[var(--ink)] underline-offset-4 hover:underline">{name}</Link>
+                  ) : (
+                    <span className="font-bold text-[var(--ink)]">{name}</span>
+                  )}
+                  <span className="block text-[13px] text-[var(--muted)]">{d.type ?? 'Registration'}</span>
+                </td>
+                <td className="px-5 py-3">
+                  {d.person && <span className="block font-semibold text-[var(--ink)]">{d.person}</span>}
+                  {d.email && <span className="block text-[13px] text-[var(--muted)] [overflow-wrap:anywhere]">{d.email}</span>}
+                  {d.phone && <span className="block text-[13px] tabular-nums text-[var(--muted)]">{d.phone}</span>}
+                  {!d.person && !d.email && !d.phone && <span className="text-[var(--muted)]">—</span>}
+                </td>
+                <td className="whitespace-nowrap px-5 py-3">
+                  {where ? (
+                    <span className="rounded-full bg-[var(--inner)] px-2.5 py-1 text-[13px] font-semibold text-[var(--ink)]">{where}</span>
+                  ) : (
+                    <span className="text-[var(--muted)]">—</span>
+                  )}
+                </td>
+                <td className="px-5 py-3">
+                  <div className="flex flex-wrap gap-1.5">
+                    {matches.map((m) => (
+                      <span key={m.field} className="inline-flex items-center gap-1 rounded-md bg-amber-50 px-2 py-1 text-[13px] text-amber-900 ring-1 ring-inset ring-amber-200 dark:bg-amber-900/30 dark:text-amber-200 dark:ring-amber-800">
+                        <span className="font-semibold">{m.field}</span>
+                        {m.value && <span className="text-amber-800/80 dark:text-amber-200/80">{m.value}</span>}
+                      </span>
+                    ))}
+                  </div>
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
     </div>
   );
 }

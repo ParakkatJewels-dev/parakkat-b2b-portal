@@ -154,6 +154,8 @@ export interface BookingListQuery {
   page: number;
   search?: string;
   category?: 'upcoming' | 'pending' | 'completed' | 'cancelled' | 'confirmed';
+  /** Admin list only: just this agency's bookings. */
+  agencyId?: string;
 }
 
 /** One page of bookings. `counts` covers all of them, whatever the search and filter. */

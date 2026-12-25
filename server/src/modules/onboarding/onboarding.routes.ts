@@ -3,6 +3,7 @@ import { captchaGuard } from '../../middleware/captcha';
 import {
   onboardingActionLimiter,
   onboardingCreateLimiter,
+  statusLookupLimiter,
 } from '../../middleware/rateLimit';
 import { requireResumeToken } from '../../middleware/resumeToken';
 import { uploadSingleFile } from '../../middleware/upload';
@@ -10,9 +11,24 @@ import { validate } from '../../middleware/validate';
 import { asyncHandler } from '../../utils/asyncHandler';
 import * as documentsController from '../documents/documents.controller';
 import * as onboardingController from './onboarding.controller';
+import { z } from 'zod';
 import { applicationIdParamSchema, draftInputSchema } from './onboarding.schema';
 
 export const onboardingRouter = Router();
+
+/**
+ * @openapi
+ * /onboarding/status-lookup:
+ *   post:
+ *     summary: Check an application's status with its number (PKT-XXXXXXXX) and the registered email or mobile (public)
+ *     tags: [Onboarding]
+ */
+onboardingRouter.post(
+  '/status-lookup',
+  statusLookupLimiter,
+  validate({ body: z.object({ number: z.string().trim().min(1).max(20), contact: z.string().trim().min(3).max(120) }) }),
+  asyncHandler(onboardingController.lookupStatus),
+);
 
 /**
  * @openapi
@@ -111,6 +127,15 @@ onboardingRouter.get(
   validate({ params: applicationIdParamSchema }),
   requireResumeToken,
   asyncHandler(documentsController.list),
+);
+
+/** Removes a file from a draft (the applicant changed their mind). */
+onboardingRouter.delete(
+  '/applications/:id/documents/:docId',
+  onboardingActionLimiter,
+  validate({ params: applicationIdParamSchema.extend({ docId: z.string().uuid() }) }),
+  requireResumeToken,
+  asyncHandler(documentsController.remove),
 );
 
 /**

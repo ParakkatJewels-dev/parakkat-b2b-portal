@@ -88,10 +88,10 @@ export function ApplicationsQueue() {
       />
 
       <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <Stat label="Manual review" value={countOf('REVIEW')} tone="amber" hint="Applications needing a decision" />
-        <Stat label="Verification" value={countOf('VERIFICATION')} tone="sky" hint="KYB checks still in progress" />
-        <Stat label="Submitted" value={counts?.submitted ?? 0} tone="blue" hint="Received from onboarding" />
-        <Stat label="Independent agents" value={counts?.independent ?? 0} tone="violet" hint="Aadhaar-led registration path" />
+        <Stat label="Manual review" value={countOf('REVIEW')} loading={isLoading} tone="amber" hint="Applications needing a decision" />
+        <Stat label="Verification" value={countOf('VERIFICATION')} loading={isLoading} tone="sky" hint="KYB checks still in progress" />
+        <Stat label="Submitted" value={counts?.submitted ?? 0} loading={isLoading} tone="blue" hint="Received from onboarding" />
+        <Stat label="Independent agents" value={counts?.independent ?? 0} loading={isLoading} tone="violet" hint="Aadhaar-led registration path" />
       </div>
 
       <div className="rounded-xl border border-slate-200 bg-white">

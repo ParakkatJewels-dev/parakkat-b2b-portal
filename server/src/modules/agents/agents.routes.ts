@@ -4,7 +4,7 @@ import { requireRole } from '../../middleware/rbac';
 import { validate } from '../../middleware/validate';
 import { asyncHandler } from '../../utils/asyncHandler';
 import * as agentsController from './agents.controller';
-import { agentCreditLimitsSchema, agentIdParamSchema, agentStatusSchema, createAgentSchema, updateAgentSchema } from './agents.schema';
+import { agentCreditLimitsSchema, agentIdParamSchema, agentPasswordSchema, agentStatusSchema, createAgentSchema, updateAgentSchema } from './agents.schema';
 
 export const agentsRouter = Router();
 
@@ -32,7 +32,7 @@ agentsRouter.patch('/:id', ...manage, validate({ params: agentIdParamSchema, bod
 agentsRouter.post('/:id/status', ...manage, validate({ params: agentIdParamSchema, body: agentStatusSchema }), asyncHandler(agentsController.setStatus));
 
 /** Reset an agent's password → returns a one-time temp password. */
-agentsRouter.post('/:id/reset-password', ...manage, validate({ params: agentIdParamSchema }), asyncHandler(agentsController.resetPassword));
+agentsRouter.post('/:id/reset-password', ...manage, validate({ params: agentIdParamSchema, body: agentPasswordSchema }), asyncHandler(agentsController.resetPassword));
 
 /** Force-logout an agent (revokes all refresh tokens). */
 agentsRouter.post('/:id/force-logout', ...manage, validate({ params: agentIdParamSchema }), asyncHandler(agentsController.forceLogout));

@@ -5,10 +5,11 @@ import { httpClient } from '../api/httpClient';
 import { useAuthStore } from '../store/authStore';
 
 const TOPIC_KEYS: Record<string, string[][]> = {
-  applications: [['applications'], ['application'], ['admin-summary']],
-  agencies: [['agencies'], ['admin-summary']],
-  bookings: [['bookings'], ['agency-summary'], ['admin-summary']],
-  finance: [['invoices'], ['balance'], ['agency-summary'], ['admin-summary'], ['reconciliation']],
+  applications: [['applications'], ['application'], ['admin-summary'], ['notifications']],
+  agencies: [['agencies'], ['admin-summary'], ['notifications']],
+  bookings: [['bookings'], ['agency-summary'], ['admin-summary'], ['notifications']],
+  finance: [['invoices'], ['balance'], ['agency-summary'], ['admin-summary'], ['reconciliation'], ['notifications']],
+  notifications: [['notifications']],
 };
 
 interface RealtimeConfig {

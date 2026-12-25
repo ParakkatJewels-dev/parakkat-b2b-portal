@@ -1,5 +1,5 @@
-import { useState } from 'react';
-import { Link } from '../lib/router';
+import { useEffect, useState } from 'react';
+import { Link, useSearchParams } from '../lib/router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AppShell } from '../components/layout/AppShell';
 import { Badge, Button, DataTable, Modal, PageHeader, SearchInput, Stat, Tabs, type Column } from '../components/ui/kit';
@@ -35,7 +35,13 @@ function stayRange(checkIn: string, checkOut: string): string {
 export function BookingsManager({ title, subtitle }: { title: string; subtitle: string }) {
   const qc = useQueryClient();
   const [tab, setTab] = useState<Category | 'All'>('All');
-  const [q, setQ] = useState('');
+  const [params] = useSearchParams();
+  const [q, setQ] = useState(params.get('search') ?? '');
+  // The search box in the top bar sends its words here.
+  useEffect(() => {
+    const s = params.get('search');
+    if (s != null) setQ(s);
+  }, [params]);
   const search = useDebounced(q.trim());
   const [page, setPage] = usePage(`${tab} ${search}`);
   const query: bookingApi.BookingListQuery = {

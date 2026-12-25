@@ -2,6 +2,10 @@ import type { LifecycleState, Potential } from './onboarding';
 
 export interface ApplicationListItem {
   id: string;
+  /** Other registrations, agencies or logins that share its phone, email, name, GSTIN or PAN. */
+  duplicateCount?: number;
+  /** The agency's sign-in, once the registration has been approved. */
+  login?: { email: string; status: string } | null;
   reviewChecklist?: ReviewChecklistState | null;
   legalName: string | null;
   tradeName?: string | null;
@@ -15,6 +19,10 @@ export interface ApplicationListItem {
   lifecycleState: LifecycleState;
   submittedAt: string | null;
   createdAt: string;
+  /** The decision, once given: for a rejected registration, why, when and by whom. */
+  decisionReason?: string | null;
+  decidedAt?: string | null;
+  decidedByName?: string | null;
 }
 
 export interface VerificationRecord {
@@ -65,7 +73,27 @@ export interface SalesVerification {
   at: string;
 }
 
-export type ReviewChecklistState = Partial<Record<ChecklistItem, ChecklistEntry>> & { SALES_VERIFIED?: SalesVerification | null };
+/** The tier picked in the approve pop-up. */
+export interface ChosenTier {
+  tier: string;
+  byId: string;
+  byName: string | null;
+  at: string;
+}
+
+export interface NeedsInfo {
+  reason: string;
+  byId: string;
+  byName: string | null;
+  at: string;
+}
+
+export type ReviewChecklistState = Partial<Record<ChecklistItem, ChecklistEntry>> & {
+  SALES_VERIFIED?: SalesVerification | null;
+  TIER?: ChosenTier | null;
+  /** Onboarding SOP §7: waiting for information asked of the agency. */
+  NEEDS_INFO?: NeedsInfo | null;
+};
 
 export interface ChecklistEntry {
   done: boolean;
@@ -76,10 +104,24 @@ export interface ChecklistEntry {
 }
 
 export interface PossibleDuplicate {
+  /** What already exists: another registration, an agency, or a sign-in. */
+  kind?: 'application' | 'agency' | 'user';
   id: string;
+  applicationId?: string | null;
+  agencyId?: string | null;
   legalName: string | null;
-  lifecycleState: LifecycleState;
+  lifecycleState: LifecycleState | null;
+  status?: string | null;
+  role?: string | null;
+  /** Who it is, in words: 'Agency registration', 'Agent of Sunrise Tours', 'Staff login' … */
+  type?: string;
+  /** The person behind it: name and designation. */
+  person?: string | null;
+  email?: string | null;
+  phone?: string | null;
   submittedAt: string | null;
+  /** The shared details, with their values. */
+  matches?: { field: string; value: string }[];
   matchedOn: string[];
 }
 
@@ -150,6 +192,7 @@ export interface Agency {
   applicationId: string | null;
   createdAt: string;
   commercialConfigurations?: CommercialConfig[];
+  application?: { tradeName: string | null; repName: string | null; repDesignation: string | null } | null;
 }
 
 export interface CreateAgencyInput {
@@ -173,6 +216,24 @@ export interface AgencyUser {
   canModify: boolean;
   canViewReports: boolean;
   createdAt: string;
+  phone?: string | null;
+  designation?: string | null;
+}
+
+/** What the agency gave when it registered, shown in its details. */
+export interface AgencyProfile {
+  tradeName: string | null; businessType: string | null; yearEstablished: number | null; website: string | null;
+  socialProfile: string | null; googleProfile: string | null; branches: string | null; referralSource: string | null;
+  preferredLanguage: string | null; preferredChannel: string | null; whatsappNumber: string | null;
+  businessContactEmail: string | null; businessContactPhone: string | null;
+  addressLine1: string | null; addressLine2: string | null; city: string | null; state: string | null;
+  postalCode: string | null; country: string | null;
+  repName: string | null; repDesignation: string | null; repEmail: string | null; repMobile: string | null;
+  potential: import('./onboarding').Potential | null;
+  submittedAt: string | null; decidedAt: string | null; lifecycleState: string;
+  privacyAcceptedAt?: string | null; contactConsent?: boolean;
+  chosenTier: { tier: string; byName: string | null; at: string } | null;
+  salesVerified: { byName: string | null; at: string } | null;
 }
 
 export interface AgencyDocument {
@@ -196,6 +257,7 @@ export interface AgencyDetail extends Agency {
   users: AgencyUser[];
   documents: AgencyDocument[];
   stats: AgencyStats;
+  profile?: AgencyProfile | null;
   /** Onboarding SOP §8: how the agency is doing. */
   monitoring?: AgencyMonitoring;
   relationshipManagerId?: string | null;

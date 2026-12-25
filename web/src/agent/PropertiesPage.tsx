@@ -31,7 +31,7 @@ interface Property {
   rooms: BrowseRoom[];
 }
 
-function propertiesOf(rooms: BrowseRoom[]): Property[] {
+export function propertiesOf(rooms: BrowseRoom[]): Property[] {
   const properties = new Map<string, Property>();
   for (const room of rooms) {
     const property = properties.get(room.resortId) ?? { id: room.resortId, name: room.resortName, location: room.location, rooms: [] };
@@ -53,7 +53,7 @@ function Line({ icon: Icon, children }: { icon: IconType; children: ReactNode })
   );
 }
 
-function PropertyCard({ property, photo, onOpen }: { property: Property; photo?: string; onOpen: () => void }) {
+export function PropertyCard({ property, photo, onOpen }: { property: Property; photo?: string; onOpen: () => void }) {
   const cover = photo ?? coversOf(property.rooms)[0];
   return (
     <li className={CARD}>

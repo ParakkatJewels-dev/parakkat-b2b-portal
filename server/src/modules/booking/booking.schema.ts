@@ -68,5 +68,7 @@ export const listBookingsQuerySchema = z.object({
   ...pageQueryShape,
   search: searchQuery,
   category: z.enum(['upcoming', 'pending', 'completed', 'cancelled', 'confirmed']).optional(),
+  // Admin list only: just this agency's bookings (View bookings from an agency).
+  agencyId: z.string().uuid().optional(),
 });
 export type ListBookingsQuery = z.infer<typeof listBookingsQuerySchema>;

@@ -64,7 +64,7 @@ export function NotificationInbox() {
                   <div className={`truncate text-sm ${n.read ? 'font-medium text-slate-700' : 'font-semibold text-slate-900'}`}>{n.title}</div>
                   <div className="shrink-0 text-xs text-slate-400">{fmt(n.createdAt)}</div>
                 </div>
-                <div className="mt-0.5 text-sm text-slate-500">{n.body}</div>
+                <div className="mt-0.5 truncate text-sm text-slate-500">{n.body}</div>
               </div>
               {!n.read && (
                 <button

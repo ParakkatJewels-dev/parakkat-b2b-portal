@@ -81,9 +81,16 @@ const baseSchema = z.object({
   REALTIME_ENABLED: boolEnv(false),
   REALTIME_CHANNEL_SECRET: z.string().min(16).optional().or(z.literal('')),
 
-  MAILER_PROVIDER: z.enum(['resend', 'console']).default('console'),
+  MAILER_PROVIDER: z.enum(['resend', 'smtp', 'console']).default('console'),
   RESEND_API_KEY: z.string().optional(),
   MAIL_FROM: z.string().default('no-reply@parakkatjewels.com'),
+  // MAILER_PROVIDER=smtp: send from your own mailbox (e.g. Gmail with an App Password).
+  SMTP_HOST: z.string().default('smtp.gmail.com'),
+  SMTP_PORT: z.coerce.number().int().positive().default(465),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  // Optional display sender for SMTP, e.g. "Parakkat Resorts <you@gmail.com>". Defaults to SMTP_USER.
+  MAIL_FROM_SMTP: z.string().optional(),
 
   SMS_PROVIDER: z.enum(['msg91', 'console']).default('console'),
   MSG91_AUTH_KEY: z.string().optional(),
@@ -305,6 +312,9 @@ if (data.NODE_ENV === 'production') {
   }
   if (data.MAILER_PROVIDER === 'resend' && !data.RESEND_API_KEY) {
     productionErrors.push('RESEND_API_KEY is required when MAILER_PROVIDER=resend');
+  }
+  if (data.MAILER_PROVIDER === 'smtp' && (!data.SMTP_USER || !data.SMTP_PASS)) {
+    productionErrors.push('SMTP_USER and SMTP_PASS are required when MAILER_PROVIDER=smtp');
   }
   if (data.DIGIO_PROVIDER === 'live') {
     if (!data.DIGIO_BASE_URL)

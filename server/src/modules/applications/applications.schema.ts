@@ -9,6 +9,8 @@ export const listApplicationsQuerySchema = z.object({
   ),
   ...pageQueryShape,
   search: searchQuery,
+  /** true: independent agents only; false: agencies only. */
+  independent: z.enum(['true', 'false']).optional(),
 });
 
 export type ListApplicationsQuery = z.infer<typeof listApplicationsQuerySchema>;

@@ -83,6 +83,11 @@ export async function uploadDocument(
   return res.data;
 }
 
+/** Removes a file from the registration before it is submitted. */
+export async function deleteDocument(applicationId: string, resumeToken: string, documentId: string): Promise<void> {
+  await publicClient.delete(`/onboarding/applications/${applicationId}/documents/${documentId}`, tokenHeader(resumeToken));
+}
+
 export async function listDocuments(
   applicationId: string,
   resumeToken: string,
@@ -106,4 +111,16 @@ export async function downloadSummary(applicationId: string, resumeToken: string
   link.download = fileName;
   link.click();
   URL.revokeObjectURL(url);
+}
+
+export interface StatusLookup {
+  number: string;
+  legalName: string | null;
+  lifecycleState: Application['lifecycleState'];
+  submittedAt: string | null;
+}
+
+/** Public: an application's status from its number and the email or mobile it was registered with. */
+export async function lookupStatus(number: string, contact: string): Promise<StatusLookup> {
+  return (await publicClient.post('/onboarding/status-lookup', { number, contact })).data;
 }

@@ -30,8 +30,12 @@ export async function listApplications(
   page = 1,
   pageSize = 20,
   search?: string,
+  /** true: independent agents only; false: agencies only; undefined: both. */
+  independent?: boolean,
 ): Promise<ApplicationList> {
-  const res = await httpClient.get('/applications', { params: { lifecycleState: Array.isArray(lifecycleState) ? lifecycleState.join(',') : lifecycleState, page, pageSize, search } });
+  const res = await httpClient.get('/applications', {
+    params: { lifecycleState: Array.isArray(lifecycleState) ? lifecycleState.join(',') : lifecycleState, page, pageSize, search, independent: independent === undefined ? undefined : String(independent) },
+  });
   return res.data;
 }
 
@@ -40,8 +44,19 @@ export async function getApplication(id: string): Promise<ApplicationDetail> {
   return res.data;
 }
 
-export async function approve(id: string): Promise<void> {
-  await httpClient.post(`/applications/${id}/approve`);
+export async function approve(id: string, password?: string, tier?: string): Promise<{ loginEmail: string | null; emailSent: boolean }> {
+  const res = await httpClient.post(`/applications/${id}/approve`, password ? { password, tier } : {});
+  return res.data;
+}
+
+/** Asks the agency for missing information (SOP §7 "Needs information"). */
+export async function askForInfo(id: string, reason: string): Promise<void> {
+  await httpClient.post(`/applications/${id}/request-resubmission`, { reason });
+}
+
+/** The information asked for has arrived. */
+export async function infoReceived(id: string, note?: string): Promise<void> {
+  await httpClient.post(`/applications/${id}/info-received`, { note });
 }
 
 export async function reject(id: string, reason: string): Promise<void> {
@@ -90,8 +105,16 @@ export async function setChecklistItem(
 }
 
 /** Sales staff: all checks done, pass the registration to an admin for the final approval. */
-export async function salesVerify(id: string): Promise<void> {
-  await httpClient.post(`/applications/${id}/sales-verify`);
+/** A new password on the agency's login, emailed to them. The old one cannot be shown: it is stored hashed. */
+export async function setAgencyPassword(id: string, password: string): Promise<{ loginEmail: string; emailSent: boolean }> {
+  const res = await httpClient.post(`/applications/${id}/login/password`, { password });
+  return res.data;
+}
+
+/** Also opens the agency's login with this password and emails it to them. */
+export async function salesVerify(id: string, password: string, tier: string): Promise<{ loginEmail: string; emailSent: boolean }> {
+  const res = await httpClient.post(`/applications/${id}/sales-verify`, { password, tier });
+  return res.data;
 }
 
 export async function sendAgreement(id: string): Promise<{ signingUrl: string }> {
@@ -134,7 +157,15 @@ export async function listEveryAgency(): Promise<Agency[]> {
   }
 }
 
-export async function createAgency(input: CreateAgencyInput | FormData): Promise<Agency> {
+/** What creating an agency did: PENDING_ADMIN when sales created it (the admin approves it), ACTIVE when an admin did. */
+export interface StaffCreateResult {
+  applicationId: string;
+  status: 'PENDING_ADMIN' | 'ACTIVE';
+  loginEmail: string | null;
+  emailSent: boolean;
+}
+
+export async function createAgency(input: CreateAgencyInput | FormData): Promise<StaffCreateResult> {
   const res = await httpClient.post('/agencies', input);
   return res.data;
 }

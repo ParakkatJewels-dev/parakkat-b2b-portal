@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useMemo, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
 import { PiArrowLeftLight, PiKeyLight } from 'react-icons/pi';
 import { Link, useBack, useLocation, useNavigate } from '../../lib/router';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
@@ -10,9 +10,10 @@ import { startNewSessionSlot } from '../../store/sessionSlot';
 import { isSessionSharedWithOtherTabs } from '../../store/sessionTabs';
 import { Icons, type IconName } from './icons';
 import { ThemeToggle } from '../ThemeToggle';
+import { MobileMenu } from './MobileMenu';
 import { BrandMark } from '../../auth/AuthLayout';
 import { UserCapsule } from './UserCapsule';
-import { AssistantButton, AssistantIconButton, AssistantPanel } from './Assistant';
+import { AssistantButton, AssistantPanel } from './Assistant';
 import { confirmDanger } from '../../lib/alerts';
 import { findRooms, looksLikeRoomNumber, roomNumbersQuery, roomPath } from '../../shared/roomSearch';
 
@@ -36,8 +37,11 @@ const NAV_GROUPS: Record<string, NavGroup[]> = {
       category: 'Core Services',
       items: [
         { label: 'Dashboard', icon: 'dashboard', to: '/' },
-        { label: 'CRS Synchronization', icon: 'sync', to: '/admin/crs' },
       ],
+    },
+    {
+      category: 'Quick Booking',
+      items: [{ label: 'Quick Booking', icon: 'quickBooking', to: '/admin/quick-booking' }],
     },
     {
       category: 'Allocation',
@@ -56,12 +60,12 @@ const NAV_GROUPS: Record<string, NavGroup[]> = {
         { label: 'Users', icon: 'users', to: '/admin/users' },
         { label: 'Coupons', icon: 'ticket', to: '/admin/coupons' },
         { label: 'Incentives', icon: 'incentive', to: '/admin/incentives' },
+        { label: 'Activity Log', icon: 'activity', to: '/admin/activity' },
       ],
     },
     {
       category: 'Properties & Pricing',
       items: [
-        { label: 'Quick Booking', icon: 'bookings', to: '/admin/quick-booking' },
         { label: 'Property Management', icon: 'resorts', to: '/admin/resorts' },
         { label: 'Pricing Management', icon: 'pricing', to: '/admin/pricing' },
         { label: 'Channel Inventory', icon: 'resorts', to: '/admin/inventory' },
@@ -74,6 +78,7 @@ const NAV_GROUPS: Record<string, NavGroup[]> = {
       items: [
         { label: 'Notification Center', icon: 'bell', to: '/admin/notifications' },
         { label: 'Integrations', icon: 'integrations', to: '/admin/integrations' },
+        { label: 'CRS Synchronization', icon: 'sync', to: '/admin/crs' },
         { label: 'Audit Logs', icon: 'activity', to: '/audit' },
         { label: 'Security Controls', icon: 'lock', to: '/admin/security' },
         { label: 'System Settings', icon: 'settings', to: '/admin/settings' },
@@ -179,16 +184,56 @@ const GROUP_ICONS: Record<string, IconName> = {
 };
 
 const AGENT_MOBILE_NAV = [
-  { label: 'Home', icon: 'dashboard' as const, to: '/' },
-  { label: 'Book', icon: 'search' as const, to: '/book' },
+  { label: 'Dashboard', icon: 'dashboard' as const, to: '/' },
   { label: 'Properties', icon: 'resorts' as const, to: '/properties' },
+  { label: 'Book', icon: 'quickBooking' as const, to: '/book' },
   { label: 'Bookings', icon: 'bookings' as const, to: '/agent/bookings' },
   { label: 'Profile', icon: 'agents' as const, to: '/agent/profile' },
+];
+
+/** Phone tab bars for admins (sales staff too) and agencies; 'menu' opens the full side menu. */
+type MobileTab = { label: string; icon: IconName; to?: string; badge?: 'registrations' };
+const ADMIN_MOBILE_NAV: MobileTab[] = [
+  { label: 'Dashboard', icon: 'dashboard', to: '/' },
+  { label: 'Agencies', icon: 'agencies', to: '/admin/agencies', badge: 'registrations' },
+  { label: 'Book', icon: 'quickBooking', to: '/admin/quick-booking' },
+  { label: 'Agents', icon: 'agents', to: '/admin/agents' },
+  { label: 'Pricing', icon: 'pricing', to: '/admin/pricing' },
+];
+const AGENCY_MOBILE_NAV: MobileTab[] = [
+  { label: 'Dashboard', icon: 'dashboard', to: '/' },
+  { label: 'Bookings', icon: 'bookings', to: '/agency/bookings' },
+  { label: 'Book', icon: 'quickBooking', to: '/book' },
+  { label: 'Payments', icon: 'finance', to: '/agency/payments' },
+  { label: 'Agents', icon: 'agents', to: '/agency/agents' },
 ];
 
 let savedScrollTop = 0;
 
 /** `onBack` replaces where the Back button goes, for a page that opens a view inside itself. */
+/** Pages that show the room search in the top bar. */
+const SEARCH_PAGES = ['/admin/users', '/admin/agencies', '/admin/agents', '/agency/agents', '/admin/bookings', '/agency/bookings', '/agent/bookings', '/properties', '/admin/resorts', '/admin/room-status', '/admin/inventory', '/admin/pricing', '/admin/allocation-chart'];
+
+/** List pages whose own list the top search filters, with the words shown in the box. */
+const LIST_SEARCH: [path: string, placeholder: string][] = [
+  ['/admin/users', 'Search users'],
+  ['/admin/agencies', 'Search agencies'],
+  ['/admin/agents', 'Search agents'],
+  ['/agency/agents', 'Search agents'],
+  ['/admin/bookings', 'Search bookings'],
+  ['/agency/bookings', 'Search bookings'],
+  ['/agent/bookings', 'Search bookings'],
+];
+
+/** Three right-aligned lines of different lengths, like the menu button in shopping apps. */
+function MenuLines() {
+  return (
+    <svg viewBox="0 0 22 16" className="h-4 w-[22px]" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden>
+      <path d="M9 2h11M3 8h17M7 14h13" />
+    </svg>
+  );
+}
+
 export function AppShell({ children, title: _title, onBack }: { children: ReactNode; title?: string; onBack?: () => void }) {
   const navigate = useNavigate();
   const location = useLocation();
@@ -202,8 +247,8 @@ export function AppShell({ children, title: _title, onBack }: { children: ReactN
     const all = NAV_GROUPS[user?.role ?? ''] ?? [];
     if (!staffRole) return all;
     return all
-      .filter((g) => staffRole === 'SALES_EXECUTIVE' || g.category !== 'System Configuration')
-      .map((g) => (g.category === 'User Management' ? { ...g, items: g.items.filter((i) => i.to !== '/admin/users') } : g));
+      .map((g) => (staffRole !== 'SALES_EXECUTIVE' && g.category === 'System Configuration' ? { ...g, items: g.items.filter((i) => i.to === '/admin/crs') } : g))
+      .map((g) => (g.category === 'User Management' ? { ...g, items: g.items.filter((i) => i.to !== '/admin/users' && i.to !== '/admin/activity') } : g));
   }, [user?.role, staffRole]);
   // The menu: Dashboard as a direct link, then each group as a main link whose pages are its
   // sub-links. A group left with a single page shows that page directly instead of a one-item folder.
@@ -223,12 +268,24 @@ export function AppShell({ children, title: _title, onBack }: { children: ReactN
     return menu;
   }, [groups]);
   const [mobileOpen, setMobileOpen] = useState(false);
+  const closeMobileMenu = useCallback(() => setMobileOpen(false), []);
+  // Phones: the logo slides away once the page is scrolled; the bell and menu button stay.
+  const [scrolled, setScrolled] = useState(false);
+  useEffect(() => {
+    const onScroll = () => setScrolled(window.scrollY > 24);
+    onScroll();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => window.removeEventListener('scroll', onScroll);
+  }, []);
   const [searchQuery, setSearchQuery] = useState('');
   const [showSuggestions, setShowSuggestions] = useState(false);
 
   // Rooms by number, or by the name of their category
   const queryClient = useQueryClient();
   const isAdmin = user?.role === 'ADMIN';
+  // The room search sits only on pages about rooms and booking; other pages have their own search.
+  const listSearch = LIST_SEARCH.find(([p]) => location.pathname === p);
+  const showSearch = SEARCH_PAGES.some((p) => (p === '/' ? location.pathname === '/' : location.pathname === p || location.pathname.startsWith(`${p}/`)));
   const canFindRooms = isAdmin || user?.role === 'AGENCY' || user?.role === 'AGENT';
   const { data: roomNumbers } = useQuery({ ...roomNumbersQuery, enabled: canFindRooms && searchQuery.trim() !== '' });
   const foundRooms = useMemo(() => findRooms(roomNumbers ?? [], searchQuery).slice(0, 6), [roomNumbers, searchQuery]);
@@ -326,6 +383,13 @@ export function AppShell({ children, title: _title, onBack }: { children: ReactN
   const handleSearchSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!searchQuery.trim()) return;
+    if (listSearch) {
+      // On a list page the box searches that list.
+      setShowSuggestions(false);
+      navigate(`${listSearch[0]}?search=${encodeURIComponent(searchQuery.trim())}`);
+      setSearchQuery('');
+      return;
+    }
     if (canFindRooms) {
       // Enter can come before the room numbers have loaded.
       const found = findRooms(await queryClient.ensureQueryData(roomNumbersQuery).catch(() => []), searchQuery);
@@ -381,6 +445,8 @@ export function AppShell({ children, title: _title, onBack }: { children: ReactN
   const parentList = groups.flatMap((g) => g.items).find((item) => item.to && item.to !== '/' && activePath.startsWith(`${item.to}/`));
   const goToPrevious = useBack(activePath === '/' ? null : (parentList?.to ?? '/'));
   const goBack = onBack ?? goToPrevious;
+  // Phones show Back only on a page inside a list, such as a property or an application.
+  const isDetail = !!onBack || !!parentList;
   const nodeActive = (n: NavNode): boolean =>
     leafActive(n.to) || (n.children?.some(nodeActive) ?? false);
 
@@ -523,9 +589,6 @@ export function AppShell({ children, title: _title, onBack }: { children: ReactN
     </>
   );
 
-  const roundButton =
-    'flex h-11 w-11 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--ink)] transition-colors hover:bg-[var(--inner)]';
-
   return (
     <div className="portal flex min-h-screen">
       {/* Desktop sidebar: a floating rounded card */}
@@ -536,13 +599,16 @@ export function AppShell({ children, title: _title, onBack }: { children: ReactN
       </aside>
 
       {/* Mobile drawer (always full labels, disabled for agents as they have bottom nav) */}
-      {mobileOpen && user?.role !== 'AGENT' && (
-        <div className="fixed inset-0 z-40 lg:hidden">
-          <div className="absolute inset-0 bg-black/40" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute bottom-2 left-2 top-2 flex w-[272px] flex-col rounded-[24px] bg-[var(--surface)] shadow-xl">
-            {renderSidebar()}
-          </aside>
-        </div>
+      {mobileOpen && user && (
+        <MobileMenu
+          user={user}
+          nodes={nodes}
+          badgeCount={badgeCount}
+          isActive={leafActive}
+          onClose={closeMobileMenu}
+          onLogout={handleLogout}
+          hasAssistant={hasAssistant}
+        />
       )}
 
       {/* Main column — min-w-0 lets wide children (tables, etc.) scroll
@@ -550,23 +616,23 @@ export function AppShell({ children, title: _title, onBack }: { children: ReactN
       <div
         className="flex min-h-screen min-w-0 flex-1 flex-col lg:ml-[276px]"
       >
-        <header className="sticky top-0 z-20 flex items-center gap-2.5 bg-[var(--canvas)] px-3 py-3 sm:px-4 lg:px-6 lg:pt-4">
-          {user?.role !== 'AGENT' && (
-            <button className={`${roundButton} lg:hidden`} onClick={() => setMobileOpen(true)} aria-label="Menu">
-              <Icons.menu className="h-5 w-5" />
-            </button>
-          )}
+        <header
+          className={`portal-topbar sticky top-0 z-20 flex items-center gap-2.5 px-3 py-3 transition-colors duration-300 sm:px-4 lg:bg-[var(--canvas)] lg:px-6 lg:pt-4 ${
+            scrolled ? 'pointer-events-none bg-transparent [&_button]:pointer-events-auto [&_input]:pointer-events-auto [&_a]:pointer-events-auto [&_[role=dialog]]:pointer-events-auto' : 'bg-[var(--canvas)]'
+          }`}
+        >
           {goBack && (
             <button
               onClick={goBack}
               aria-label="Back to previous page"
               title="Back to previous page"
-              className="flex h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full bg-[var(--surface)] text-sm text-[var(--ink)] transition-colors hover:bg-[var(--inner)] sm:pl-4 sm:pr-5"
+              className={`${isDetail ? "flex w-11 border border-[var(--line)] lg:w-auto lg:border-0" : "hidden lg:flex"} h-11 min-w-11 shrink-0 items-center justify-center gap-2 rounded-full bg-[var(--surface)] text-sm text-[var(--ink)] transition-colors hover:bg-[var(--inner)] lg:pl-4 lg:pr-5`}
             >
-              <PiArrowLeftLight aria-hidden className="h-[18px] w-[18px]" />
-              <span className="hidden sm:inline">Back</span>
+              <PiArrowLeftLight aria-hidden className="h-5 w-5 lg:h-[18px] lg:w-[18px]" />
+              <span className="hidden lg:inline">Back</span>
             </button>
           )}
+          {showSearch ? (
           <div className="relative min-w-0 flex-1 sm:ml-auto sm:flex-none">
             <form
               onSubmit={handleSearchSubmit}
@@ -582,13 +648,13 @@ export function AppShell({ children, title: _title, onBack }: { children: ReactN
                   setSearchQuery(e.target.value);
                   setShowSuggestions(true);
                 }}
-                placeholder={canFindRooms ? 'Search or room no.' : 'Search'}
-                aria-label={canFindRooms ? 'Search, or enter a room number' : 'Search'}
+                placeholder={listSearch ? listSearch[1] : canFindRooms ? 'Room no. or page' : 'Search rooms'}
+                aria-label={listSearch ? listSearch[1] : canFindRooms ? 'Enter a room number or a page name' : 'Search rooms'}
                 className="w-full border-0 !bg-transparent py-0.5 text-sm text-[var(--ink)] outline-none placeholder:text-[var(--muted)]"
               />
             </form>
 
-            {showSuggestions && searchQuery.trim() && (suggestedCommands.length > 0 || foundRooms.length > 0 || noSuchRoom) && (
+            {showSuggestions && !listSearch && searchQuery.trim() && (suggestedCommands.length > 0 || foundRooms.length > 0 || noSuchRoom) && (
               <div className="fixed inset-x-3 top-[60px] z-50 mt-2 rounded-[20px] sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:w-full bg-[var(--surface)] p-2 shadow-xl animate-fade-up">
                 {foundRooms.length > 0 && (
                   <>
@@ -645,45 +711,86 @@ export function AppShell({ children, title: _title, onBack }: { children: ReactN
               </div>
             )}
           </div>
+          ) : (
+            <div className="flex min-w-0 flex-1 items-center">
+              <Link
+                to="/"
+                className={`flex min-w-0 items-center gap-1.5 text-[var(--ink)] transition-[opacity,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] lg:hidden ${scrolled ? 'pointer-events-none -translate-y-3 opacity-0' : 'translate-y-0 opacity-100'}`}
+                aria-label="Parakkat B2B Portal, dashboard"
+                aria-hidden={scrolled || undefined}
+                tabIndex={scrolled ? -1 : undefined}
+              >
+                <BrandMark className="h-11 w-9 shrink-0" />
+                <span className="min-w-0 pt-3 leading-none">
+                  <span className="block text-lg font-bold leading-tight">Parakkat</span>
+                  <span className="-mt-1 block text-[11px] leading-none text-[var(--muted)]">B2B Portal</span>
+                </span>
+              </Link>
+            </div>
+          )}
 
           <div className="flex shrink-0 items-center gap-2">
-            {/* Agents have no menu on a phone, so the assistant opens from here. */}
-            {user?.role === 'AGENT' && <AssistantIconButton className={`${roundButton} lg:hidden`} />}
-            <ThemeToggle />
-            <button className={`${roundButton} relative`} aria-label="Notifications">
-              <Icons.bell className="h-[18px] w-[18px]" />
+            <div className="hidden lg:block"><ThemeToggle /></div>
+            <button
+              className="flex h-11 w-14 shrink-0 items-center justify-center rounded-full border border-black/[0.06] bg-white/80 text-[#151515] shadow-[0_2px_12px_rgba(0,0,0,0.08)] backdrop-blur-xl backdrop-saturate-150 transition-colors hover:bg-white/95 dark:border-white/10 dark:bg-[#1b1b1d]/75 dark:text-white dark:hover:bg-[#1b1b1d]/90 lg:hidden"
+              onClick={() => setMobileOpen(true)}
+              aria-label="Menu"
+            >
+              <MenuLines />
             </button>
           </div>
         </header>
 
-        <main className={`flex-1 px-3 pt-6 sm:px-4 lg:px-6 ${user?.role === 'AGENT' ? 'pb-24 lg:pb-6' : 'pb-6'}`}>{children}</main>
+        <main className={`portal-main flex-1 px-3 pt-6 sm:px-4 lg:px-6 ${user?.role === 'AGENT' || user?.role === 'AGENCY' || user?.role === 'ADMIN' ? 'pb-28 lg:pb-6' : 'pb-6'}`}>{children}</main>
       </div>
 
       {hasAssistant && <AssistantPanel />}
 
-      {/* Bottom nav for agents on small screens */}
-      {user?.role === 'AGENT' && (
-        <div className="fixed inset-x-4 bottom-4 z-40 lg:hidden">
-          <nav className="mx-auto flex h-16 max-w-md items-center justify-around rounded-full bg-[var(--surface)] px-2 shadow-lg">
-            {AGENT_MOBILE_NAV.map((item) => {
-              const active = leafActive(item.to);
-              const Icon = Icons[item.icon];
-              return (
-                <Link
-                  key={item.label}
-                  to={item.to}
-                  className={`flex h-12 min-w-0 max-w-16 flex-1 flex-col items-center justify-center rounded-full transition-colors ${
-                    active ? 'bg-[var(--primary)] text-[var(--on-primary)]' : 'text-[var(--muted)] hover:text-[var(--ink)]'
-                  }`}
-                >
-                  <Icon className="mb-0.5 h-5 w-5" />
-                  <span className="text-[10px]">{item.label}</span>
-                </Link>
-              );
-            })}
-          </nav>
-        </div>
-      )}
+      {/* Phone tab bar, like a shopping app: agents, agencies and admins each get their own. */}
+      {(() => {
+        const tabs: MobileTab[] = user?.role === 'AGENT' ? AGENT_MOBILE_NAV : user?.role === 'AGENCY' ? AGENCY_MOBILE_NAV : user?.role === 'ADMIN' ? ADMIN_MOBILE_NAV : [];
+        if (tabs.length === 0) return null;
+        return (
+          // A floating bar with a round notch cut in its middle, where Book sits as a raised button.
+          <div className="fixed inset-x-3 bottom-[max(12px,env(safe-area-inset-bottom))] z-40 [filter:drop-shadow(0_0_1px_rgb(0_0_0/0.35))_drop-shadow(0_6px_16px_rgb(0_0_0/0.10))] lg:hidden">
+            <nav className="relative mx-auto max-w-lg">
+              <div aria-hidden className="absolute inset-0 rounded-[24px] bg-[var(--surface)] [-webkit-mask:radial-gradient(circle_36px_at_50%_0,transparent_35px,#000_36px)] [mask:radial-gradient(circle_36px_at_50%_0,transparent_35px,#000_36px)]" />
+              <div className="relative flex h-16 items-stretch justify-around px-1">
+                {tabs.map((item, i) => {
+                  const active = item.to ? leafActive(item.to) : mobileOpen;
+                  const Icon = Icons[item.icon];
+                  const count = item.badge === 'registrations' ? registrationCount : 0;
+                  const centre = i === Math.floor(tabs.length / 2);
+                  const body = centre ? (
+                    <>
+                      <span className={`-mt-7 flex h-14 w-14 items-center justify-center rounded-full ring-4 ring-[var(--canvas)] transition-colors ${active ? 'bg-[#eef36b] text-[#151515]' : 'bg-[#151515] text-white'}`}>
+                        <Icon className="h-6 w-6" />
+                      </span>
+                      <span className={`mt-0.5 text-[11px] ${active ? 'font-bold text-[var(--ink)]' : 'text-[var(--muted)]'}`}>{item.label}</span>
+                    </>
+                  ) : (
+                    <>
+                      <span className={`relative flex h-8 w-11 items-center justify-center rounded-full transition-colors ${active ? 'bg-[var(--accent-fill)] text-[#151515]' : 'text-[var(--muted)]'}`}>
+                        <Icon className="h-5 w-5" />
+                        {count > 0 && (
+                          <span className="absolute right-1 -top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#d93036] px-1 text-[10px] font-bold leading-none text-white ring-2 ring-[var(--surface)]">{count}</span>
+                        )}
+                      </span>
+                      <span className={`mt-0.5 text-[11px] leading-tight ${active ? 'font-bold text-[var(--ink)]' : 'text-[var(--muted)]'}`}>{item.label}</span>
+                    </>
+                  );
+                  const cls = 'flex min-w-0 flex-1 flex-col items-center justify-center';
+                  return item.to ? (
+                    <Link key={item.label} to={item.to} className={cls} aria-current={active ? 'page' : undefined}>{body}</Link>
+                  ) : (
+                    <button key={item.label} type="button" onClick={() => setMobileOpen(true)} className={cls} aria-label="Open menu">{body}</button>
+                  );
+                })}
+              </div>
+            </nav>
+          </div>
+        );
+      })()}
     </div>
   );
 }

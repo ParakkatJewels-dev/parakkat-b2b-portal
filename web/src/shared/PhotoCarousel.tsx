@@ -1,37 +1,67 @@
-import { useState } from 'react';
-import { PiCaretLeftBold, PiCaretRightBold } from 'react-icons/pi';
+import { useRef, useState } from 'react';
 import { Photo } from './Photo';
 
-/** Photos, then videos, filling their container, with previous/next buttons when there is more than one. */
+/**
+ * Photos, then videos, filling their container. They sit side by side in a row that
+ * slides with the finger and snaps to one photo; the dots at the bottom show where
+ * you are and jump to a photo when tapped.
+ */
 export function PhotoCarousel({ images, videos = [], alt, sizes }: { images: string[]; videos?: string[]; alt: string; sizes?: string }) {
-  const [index, setIndex] = useState(0);
-  const total = images.length + videos.length;
-  const shown = Math.min(index, total - 1);
-  const video = videos[shown - images.length];
-  const step = (by: number) => setIndex((shown + by + total) % total);
-  const arrow =
-    'absolute top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-full bg-[#fff]/90 text-[#151515] transition-colors hover:bg-[#fff]';
+  const track = useRef<HTMLDivElement>(null);
+  const [shown, setShown] = useState(0);
+  const slides = [...images.map((src) => ({ kind: 'photo' as const, src })), ...videos.map((src) => ({ kind: 'video' as const, src }))];
+  const total = slides.length;
+  const onVideo = slides[shown]?.kind === 'video';
+
+  const onScroll = () => {
+    const el = track.current;
+    if (!el || el.clientWidth === 0) return;
+    setShown(Math.min(total - 1, Math.max(0, Math.round(el.scrollLeft / el.clientWidth))));
+  };
+  const goTo = (i: number) => {
+    const el = track.current;
+    if (el) el.scrollTo({ left: i * el.clientWidth, behavior: 'smooth' });
+  };
+
   return (
-    <>
-      {video ? (
-        <video key={video} src={video} controls playsInline preload="metadata" aria-label={`Video of ${alt}`} className="absolute inset-0 h-full w-full bg-[#151515] object-contain" />
-      ) : (
-        <Photo src={images[shown]} alt={alt} sizes={sizes} className="absolute inset-0 h-full w-full object-cover" />
-      )}
+    <div className="absolute inset-0">
+      <div
+        ref={track}
+        onScroll={onScroll}
+        className="flex h-full w-full snap-x snap-mandatory overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {slides.map((s, i) => (
+          <div key={`${s.kind}-${s.src}-${i}`} className="relative h-full w-full shrink-0 snap-center snap-always">
+            {s.kind === 'video' ? (
+              <video src={s.src} controls playsInline preload="metadata" aria-label={`Video of ${alt}`} className="absolute inset-0 h-full w-full bg-[#151515] object-contain" />
+            ) : (
+              // Only the photos next to the one on screen are loaded straight away.
+              Math.abs(i - shown) <= 1 ? (
+                <Photo src={s.src} alt={i === shown ? alt : ''} sizes={sizes} className="absolute inset-0 h-full w-full object-cover" />
+              ) : (
+                <div className="absolute inset-0 bg-[var(--line)]" />
+              )
+            )}
+          </div>
+        ))}
+      </div>
       {total > 1 && (
-        <>
-          <button type="button" onClick={() => step(-1)} aria-label={`Previous photo or video of ${alt}`} className={`${arrow} left-2.5`}>
-            <PiCaretLeftBold aria-hidden className="h-3.5 w-3.5" />
-          </button>
-          <button type="button" onClick={() => step(1)} aria-label={`Next photo or video of ${alt}`} className={`${arrow} right-2.5`}>
-            <PiCaretRightBold aria-hidden className="h-3.5 w-3.5" />
-          </button>
-          {/* A video has its controls at the bottom. */}
-          <span className={`absolute right-2.5 ${video ? 'top-2.5' : 'bottom-2.5'} rounded-full bg-[#151515]/75 px-2 py-0.5 text-xs tabular-nums text-[#fff]`}>
-            {shown + 1} / {total}
-          </span>
-        </>
+        // A video has its controls at the bottom, so the dots move to the top then.
+        <div className={`pointer-events-none absolute inset-x-0 ${onVideo ? 'top-2.5' : 'bottom-2.5'} flex justify-center`}>
+          <div className="pointer-events-auto flex items-center gap-1.5 rounded-full bg-[#151515]/35 px-2 py-1.5">
+            {slides.map((_, i) => (
+              <button
+                key={i}
+                type="button"
+                onClick={() => goTo(i)}
+                aria-label={`Show photo ${i + 1} of ${total} of ${alt}`}
+                aria-current={i === shown}
+                className={`h-1.5 rounded-full transition-[width,background-color] ${i === shown ? 'w-4 bg-[#fff]' : 'w-1.5 bg-[#fff]/60'}`}
+              />
+            ))}
+          </div>
+        </div>
       )}
-    </>
+    </div>
   );
 }

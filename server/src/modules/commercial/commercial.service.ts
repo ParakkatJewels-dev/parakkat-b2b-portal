@@ -17,7 +17,7 @@ interface Actor {
 }
 
 /** Creates the Agency for an application if one doesn't exist yet, linking both ways. */
-async function ensureAgency(applicationId: string): Promise<Agency> {
+export async function ensureAgency(applicationId: string): Promise<Agency> {
   const application = await prisma.agencyApplication.findUnique({
     where: { id: applicationId },
     include: { agency: true },

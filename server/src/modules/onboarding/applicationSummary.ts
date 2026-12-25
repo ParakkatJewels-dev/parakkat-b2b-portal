@@ -21,6 +21,14 @@ export function renderApplicationSummary(app: AgencyApplication, documents: { do
   const address = [app.addressLine1, app.addressLine2, app.city, app.state, app.postalCode, app.country].filter(Boolean).join(', ');
   const sections: [string, [string, string | null | undefined][]][] = [
     [
+      'Application',
+      [
+        ['Application number', number],
+        ['Submitted on', app.submittedAt ? dateStr(app.submittedAt) : null],
+        ['Registering as', app.isIndependent ? 'Independent agent' : 'Agency'],
+      ],
+    ],
+    [
       'Agency & contact',
       [
         ['Legal business name', app.legalName],
@@ -56,7 +64,7 @@ export function renderApplicationSummary(app: AgencyApplication, documents: { do
   ];
 
   return renderPdf((doc) => {
-    drawHeader(doc, getCompanyProfile(), 'Partner registration', `${number}  ·  Submitted ${dateStr(app.submittedAt)}`);
+    drawHeader(doc, getCompanyProfile(), 'Partner registration', 'A copy of your application');
     for (const [title, rows] of sections) {
       const shown = rows.filter(([, v]) => v && v.trim());
       if (shown.length === 0) continue;
@@ -67,7 +75,9 @@ export function renderApplicationSummary(app: AgencyApplication, documents: { do
       for (const [label, value] of shown) {
         const y = doc.y;
         doc.fillColor(MUTED).fontSize(9).font('Helvetica').text(label, 48, y, { width: 150 });
-        doc.fillColor(INK).fontSize(10).font('Helvetica').text(value!, 210, y, { width: 337 });
+        // The application number stands out: it is what the applicant quotes on the phone.
+        const key = label === 'Application number';
+        doc.fillColor(INK).fontSize(key ? 13 : 10).font(key ? 'Helvetica-Bold' : 'Helvetica').text(value!, 210, key ? y - 2 : y, { width: 337 });
         doc.y = Math.max(doc.y, y + 14) + 6;
       }
     }

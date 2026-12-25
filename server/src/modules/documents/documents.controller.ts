@@ -41,6 +41,11 @@ export async function list(req: Request, res: Response): Promise<void> {
   res.status(200).json({ documents });
 }
 
+export async function remove(req: Request, res: Response): Promise<void> {
+  await documentsService.deleteApplicationDocument(req.application!.id, req.params.docId);
+  res.status(204).end();
+}
+
 export async function signedUrl(req: Request, res: Response): Promise<void> {
   const result = await documentsService.getDocumentSignedUrl(
     req.application!.id,

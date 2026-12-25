@@ -223,6 +223,10 @@ export async function logout(accessToken: string | undefined, refreshToken: stri
   const claims = accessToken ? await identity.verifyAccessToken(accessToken) : null;
   if (claims) {
     await identity.revokeSession(claims.sessionId);
+    const who = await prisma.user.findUnique({ where: { id: claims.userId }, select: { role: true } });
+    if (who) {
+      await recordAuditLogSafe({ entityType: 'User', entityId: claims.userId, event: 'LOGOUT', actorId: claims.userId, actorRole: who.role });
+    }
     return;
   }
   if (refreshToken) {

@@ -1,4 +1,5 @@
-import { memo, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
+import { PiMagnifyingGlassMinusBold, PiMagnifyingGlassPlusBold } from 'react-icons/pi';
 import { useQuery } from '@tanstack/react-query';
 import { AppShell } from '../../components/layout/AppShell';
 import { PageHeader } from '../../components/ui/kit';
@@ -51,16 +52,17 @@ const Sheet = memo(function Sheet({ chart }: { chart: AllocationChart }) {
   useLayoutEffect(() => {
     const scroller = todayRef.current?.closest('[role=region]');
     if (!scroller) return;
+    // Measured on screen, so it is right at any zoom.
     const frozen = lastFrozenRef.current;
-    const covered = frozen ? parseFloat(getComputedStyle(frozen).left) + frozen.offsetWidth : NUMBER_WIDTH;
-    scroller.scrollLeft = todayRef.current!.offsetLeft - covered;
+    const edge = frozen ? frozen.getBoundingClientRect().right : scroller.getBoundingClientRect().left;
+    scroller.scrollLeft += todayRef.current!.getBoundingClientRect().left - edge;
   }, []);
-  // The frozen columns stay in view. A phone has no space for the categories, so there only the last one, the room number, does.
+  // The frozen columns stay in view on every screen, as in Google Sheets; zoom out on a phone to see more.
   const frozen = (i: number) => {
     if (i >= chart.frozenColumns) return undefined;
     const last = i === chart.frozenColumns - 1;
     return {
-      className: last ? 'sticky left-[46px] sm:left-[var(--left)]' : 'sm:sticky sm:left-[var(--left)]',
+      className: 'sticky left-[var(--left)]',
       style: { '--left': `${NUMBER_WIDTH + sum(widths.slice(0, i))}px`, ...(last && { borderRight: '3px solid #c0c0c0' }) } as CSSProperties,
     };
   };
@@ -122,6 +124,92 @@ const Sheet = memo(function Sheet({ chart }: { chart: AllocationChart }) {
   );
 });
 
+const ZOOMS = [0.5, 0.75, 0.9, 1, 1.25, 1.5, 2];
+const MIN_ZOOM = 0.4;
+const MAX_ZOOM = 2;
+const ZOOM_KEY = 'allocation-chart-zoom';
+const clampZoom = (z: number) => Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Math.round(z * 100) / 100));
+
+/**
+ * Zoom like Google Sheets: the zoom buttons and list, a two-finger pinch on a phone or tablet,
+ * and Ctrl + mouse wheel (or a trackpad pinch) on a computer. The point under the fingers or the
+ * mouse stays where it is while the sheet grows or shrinks.
+ */
+function startZoom(): number {
+  if (typeof window === 'undefined') return 1;
+  const saved = Number(localStorage.getItem(ZOOM_KEY));
+  return saved > 0 ? clampZoom(saved) : window.innerWidth < 640 ? 0.75 : 1;
+}
+
+function useSheetZoom(scroller: React.RefObject<HTMLDivElement | null>, sheetKey: string | undefined) {
+  const [zoom, setZoomState] = useState(startZoom);
+  const zoomRef = useRef(zoom);
+
+  const setZoom = useCallback(
+    (next: number, focus?: { x: number; y: number }) => {
+      const el = scroller.current;
+      const before = zoomRef.current;
+      const after = clampZoom(next);
+      if (after === before) return;
+      const fx = focus?.x ?? (el ? el.clientWidth / 2 : 0);
+      const fy = focus?.y ?? (el ? el.clientHeight / 2 : 0);
+      const left = el ? (el.scrollLeft + fx) * (after / before) - fx : 0;
+      const top = el ? (el.scrollTop + fy) * (after / before) - fy : 0;
+      zoomRef.current = after;
+      setZoomState(after);
+      localStorage.setItem(ZOOM_KEY, String(after));
+      requestAnimationFrame(() => {
+        if (!el) return;
+        el.scrollLeft = left;
+        el.scrollTop = top;
+      });
+    },
+    [scroller],
+  );
+
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const point = (x: number, y: number) => {
+      const box = el.getBoundingClientRect();
+      return { x: x - box.left, y: y - box.top };
+    };
+    const onWheel = (e: WheelEvent) => {
+      if (!e.ctrlKey && !e.metaKey) return;
+      e.preventDefault();
+      setZoom(zoomRef.current * Math.exp(-e.deltaY / 300), point(e.clientX, e.clientY));
+    };
+    let pinch: { distance: number; zoom: number } | null = null;
+    const distance = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+    const onTouchStart = (e: TouchEvent) => {
+      if (e.touches.length === 2) pinch = { distance: distance(e.touches), zoom: zoomRef.current };
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!pinch || e.touches.length !== 2) return;
+      e.preventDefault();
+      const mid = point((e.touches[0].clientX + e.touches[1].clientX) / 2, (e.touches[0].clientY + e.touches[1].clientY) / 2);
+      setZoom(pinch.zoom * (distance(e.touches) / pinch.distance), mid);
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      if (e.touches.length < 2) pinch = null;
+    };
+    el.addEventListener('wheel', onWheel, { passive: false });
+    el.addEventListener('touchstart', onTouchStart, { passive: true });
+    el.addEventListener('touchmove', onTouchMove, { passive: false });
+    el.addEventListener('touchend', onTouchEnd);
+    el.addEventListener('touchcancel', onTouchEnd);
+    return () => {
+      el.removeEventListener('wheel', onWheel);
+      el.removeEventListener('touchstart', onTouchStart);
+      el.removeEventListener('touchmove', onTouchMove);
+      el.removeEventListener('touchend', onTouchEnd);
+      el.removeEventListener('touchcancel', onTouchEnd);
+    };
+  }, [scroller, setZoom, sheetKey]);
+
+  return { zoom, setZoom };
+}
+
 /** Admin: the reservation team's Google Sheet as it looks there, read again every minute. It cannot be changed here. */
 export function AllocationChartPage() {
   const [picked, setPicked] = useState<string>();
@@ -136,6 +224,9 @@ export function AllocationChartPage() {
   const chart = chartQ.isError ? undefined : chartQ.data;
   if (chart && chart.tabs !== tabs) setTabs(chart.tabs); // the tabs stay while another one loads
   const active = picked ?? chart?.tab;
+  const scrollerRef = useRef<HTMLDivElement>(null);
+  const { zoom, setZoom } = useSheetZoom(scrollerRef, active);
+  const zoomButton = 'flex h-8 w-8 items-center justify-center rounded-md text-[#444746] hover:bg-[#e8eaed] disabled:opacity-40';
 
   return (
     <AppShell>
@@ -143,10 +234,32 @@ export function AllocationChartPage() {
         title="Allocation Chart"
         subtitle={chart ? `Last sync ${new Date(chart.readAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}` : 'From the reservation team’s Google Sheet'}
       />
-      <div className="flex h-[calc(100dvh-210px)] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-[#c0c0c0] bg-[#ffffff]">
-        <div key={active} tabIndex={0} role="region" aria-label={`Allocation chart ${active ?? ''}`} className="relative min-h-0 flex-1 overflow-auto outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1a73e8]">
+      <div className="flex h-[calc(100dvh-250px)] min-h-[420px] flex-col overflow-hidden rounded-2xl border border-[#c0c0c0] bg-[#ffffff] lg:h-[calc(100dvh-210px)]">
+        {/* Zoom bar, as in Google Sheets */}
+        <div className="flex h-10 shrink-0 items-center gap-1 border-b border-[#c0c0c0] bg-[#f8f9fa] px-2 text-[#444746]" role="group" aria-label="Zoom">
+          <button type="button" className={zoomButton} onClick={() => setZoom(zoom - 0.1)} disabled={zoom <= MIN_ZOOM} aria-label="Zoom out">
+            <PiMagnifyingGlassMinusBold className="h-4 w-4" />
+          </button>
+          <select
+            value={ZOOMS.includes(zoom) ? String(zoom) : 'custom'}
+            onChange={(e) => setZoom(Number(e.target.value))}
+            aria-label="Zoom level"
+            className="h-8 rounded-md border border-[#dadce0] bg-[#ffffff] px-2 text-sm text-[#1f1f1f] tabular-nums"
+          >
+            {!ZOOMS.includes(zoom) && <option value="custom">{Math.round(zoom * 100)}%</option>}
+            {ZOOMS.map((z) => <option key={z} value={z}>{Math.round(z * 100)}%</option>)}
+          </select>
+          <button type="button" className={zoomButton} onClick={() => setZoom(zoom + 0.1)} disabled={zoom >= MAX_ZOOM} aria-label="Zoom in">
+            <PiMagnifyingGlassPlusBold className="h-4 w-4" />
+          </button>
+          <span className="ml-auto hidden text-xs text-[#5f6368] sm:inline">Ctrl + scroll to zoom</span>
+          <span className="ml-auto text-xs text-[#5f6368] sm:hidden">Pinch to zoom</span>
+        </div>
+        <div ref={scrollerRef} key={active} tabIndex={0} role="region" aria-label={`Allocation chart ${active ?? ''}`} className="relative min-h-0 flex-1 touch-pan-x touch-pan-y overflow-auto overscroll-contain outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-[#1a73e8]">
           {chart ? (
-            <Sheet chart={chart} />
+            <div style={{ zoom }}>
+              <Sheet chart={chart} />
+            </div>
           ) : chartQ.isError ? (
             <p role="alert" className="p-10 text-center text-sm text-[#1f1f1f]">
               {(chartQ.error as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'The chart could not be loaded. Please try again.'}

@@ -557,3 +557,52 @@ export async function getAxisRatesOverview(resortId: string | undefined, checkIn
   }
   return { resorts, resortId: effectiveResortId, rooms };
 }
+
+/** What the public landing page shows of each property. Open to anyone: never add prices or availability here. */
+export interface ShowcaseProperty {
+  id: string;
+  name: string;
+  location: string;
+  description: string;
+  features: string[];
+  photos: string[];
+  /** Rooms in all, when the source gives every category's count. */
+  totalRooms: number | null;
+  categories: { id: string; name: string; maxGuests: number; guestsText?: string; photo?: string }[];
+}
+
+let showcaseCache: { at: number; data: ShowcaseProperty[] } | null = null;
+const SHOWCASE_TTL_MS = 10 * 60_000;
+
+/** The properties, their photos and room categories for the public landing page. Kept for ten minutes. */
+export async function getShowcase(): Promise<ShowcaseProperty[]> {
+  if (showcaseCache && Date.now() - showcaseCache.at < SHOWCASE_TTL_MS) return showcaseCache.data;
+  const axis = getInventoryClient();
+  const [resorts, images, covers, details] = await Promise.all([axis.listResorts(), loadCatalogImages(), loadCovers(), loadPropertyDetails()]);
+  const roomTypes = await Promise.all(resorts.map((r) => axis.listRoomTypes(r.id)));
+  const data = resorts.map((r, i): ShowcaseProperty => {
+    const types = roomTypes[i];
+    const categories = types.map((rt) => ({
+      id: rt.roomTypeId,
+      name: rt.roomTypeName,
+      maxGuests: rt.maxOccupancy,
+      guestsText: rt.guestsText,
+      photo: images.of(r.id, rt.roomTypeId)[0]?.url ?? covers.get(rt.roomTypeId),
+    }));
+    const own = images.of(r.id).map((img) => img.url);
+    const counts = types.map((rt) => rt.sourceDetails?.totalRooms ?? rt.totalRooms);
+    const { description, features } = details(r.id);
+    return {
+      id: r.id,
+      name: r.name,
+      location: r.location,
+      description,
+      features,
+      photos: (own.length > 0 ? own : [...new Set(categories.flatMap((c) => c.photo ?? []))]).slice(0, 8),
+      totalRooms: counts.every((n) => n != null) ? counts.reduce<number>((s, n) => s + (n ?? 0), 0) : null,
+      categories,
+    };
+  });
+  showcaseCache = { at: Date.now(), data };
+  return data;
+}

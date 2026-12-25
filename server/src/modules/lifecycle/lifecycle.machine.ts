@@ -37,6 +37,9 @@ export const TRANSITIONS: TransitionRule[] = [
   // Phase 4 — commercial config + agreement/eSign + activation.
   { from: 'APPROVED', to: 'COMMERCIAL_CONFIGURATION', allowedActors: ['ADMIN'] },
   { from: 'COMMERCIAL_CONFIGURATION', to: 'ACTIVE', allowedActors: ['SYSTEM', 'ADMIN'] },
+  // An admin can still reject after the approval, until the agency is active.
+  { from: 'APPROVED', to: 'REJECTED', allowedActors: ['ADMIN'] },
+  { from: 'COMMERCIAL_CONFIGURATION', to: 'REJECTED', allowedActors: ['ADMIN'] },
 
   // Phase 4 — suspend / reactivate an active agency.
   { from: 'ACTIVE', to: 'SUSPENDED', allowedActors: ['ADMIN'] },

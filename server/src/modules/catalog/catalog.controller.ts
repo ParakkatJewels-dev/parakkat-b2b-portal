@@ -207,3 +207,9 @@ export async function deleteVideo(req: Request, res: Response): Promise<void> {
 export async function adminCatalog(_req: Request, res: Response): Promise<void> {
   res.status(200).json(await catalogService.getAdminCatalog());
 }
+
+/** The properties for the public landing page. Needs no sign-in and carries no prices. */
+export async function showcase(_req: Request, res: Response): Promise<void> {
+  res.set('Cache-Control', 'public, max-age=300');
+  res.status(200).json({ properties: await catalogService.getShowcase() });
+}

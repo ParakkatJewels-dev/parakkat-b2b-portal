@@ -63,7 +63,7 @@ const ADMIN_ONLY = [/^\/api\/users(\/|$)/];
 const ADMIN_ONLY_CHANGES = [/^\/api\/settings(\/|$)/, /^\/api\/security(\/|$)/];
 const READS = new Set(['GET', 'HEAD', 'OPTIONS']);
 /** Sales staff check registrations; approving, rejecting and setting them up stays with a full admin. */
-const FINAL_DECISION = /^\/api\/applications\/[^/]+\/(approve|reject|commercial-config|agreement\/send|activate)$/;
+const FINAL_DECISION = /^\/api\/applications\/[^/]+\/(approve|commercial-config|agreement\/send|activate)$/;
 
 /** Why this request is refused for sales staff, or null when it is allowed. */
 export function staffBlock(role: StaffRole, method: string, url: string): string | null {

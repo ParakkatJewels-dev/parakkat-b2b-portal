@@ -5,13 +5,14 @@ import { Link, useNavigate } from '../lib/router';
 import { AppShell } from '../components/layout/AppShell';
 import { PageHeader } from '../components/ui/kit';
 import { inr } from '../components/dashboard/StatCard';
-import { Donut, TrendChart } from '../components/dashboard/lazyCharts';
+import { TrendChart } from '../components/dashboard/lazyCharts';
 import { Icons, type IconName } from '../components/layout/icons';
 import * as dashboardApi from '../api/dashboard.api';
 import * as securityApi from '../api/security.api';
 import * as adminApi from '../api/admin.api';
-import { SkeletonStats, SkeletonChart, SkeletonLines, SkeletonTable } from '../components/ui/Skeleton';
-import type { AdminSummary, RecentBooking } from '../types/dashboard';
+import { Skeleton, SkeletonChart, SkeletonLines, SkeletonTable } from '../components/ui/Skeleton';
+import type { RecentBooking } from '../types/dashboard';
+import { usePendingRegistrations } from '../hooks/usePendingRegistrations';
 
 // --- KPI card with delta ------------------------------------------------------
 type Accent = 'blue' | 'green' | 'amber' | 'violet' | 'sky' | 'rose';
@@ -74,26 +75,8 @@ function stateLabel(s: string) {
   return s === 'COMMITTED' ? 'Confirmed' : s === 'AWAITING_PAYMENT' ? 'Pending' : s === 'CANCELLED' ? 'Cancelled' : s === 'EXPIRED' ? 'No Show' : 'Pending';
 }
 
-function bookingStatusDonut(data: AdminSummary['bookingsByStatus']) {
-  const buckets = { Confirmed: 0, Pending: 0, Cancelled: 0, 'No Show': 0 } as Record<string, number>;
-  for (const s of data) {
-    if (s.state === 'COMMITTED') buckets.Confirmed += s.count;
-    else if (s.state === 'CANCELLED') buckets.Cancelled += s.count;
-    else if (s.state === 'EXPIRED') buckets['No Show'] += s.count;
-    else buckets.Pending += s.count;
-  }
-  return [
-    { name: 'Confirmed', value: buckets.Confirmed, color: '#dfe54f' },
-    { name: 'Pending', value: buckets.Pending, color: '#e0a33a' },
-    { name: 'Cancelled', value: buckets.Cancelled, color: '#e5484d' },
-    { name: 'No Show', value: buckets['No Show'], color: '#c9c6bd' },
-  ];
-}
-
 const GRADIENTS = ['from-sky-400 to-blue-500', 'from-emerald-400 to-green-500', 'from-amber-400 to-orange-500', 'from-violet-400 to-purple-500', 'from-rose-400 to-pink-500', 'from-cyan-400 to-teal-500'];
 
-const rangeLabel = (r: '7' | '30' | '90' | 'all') =>
-  r === '7' ? 'last 7 days' : r === '30' ? 'last 30 days' : r === '90' ? 'last 90 days' : 'all time';
 
 export function AdminDashboard() {
   // staleTime + no focus refetch so this heavy summary is fetched once and
@@ -120,6 +103,9 @@ export function AdminDashboard() {
   });
 
   const [range, setRange] = useState<'7' | '30' | '90' | 'all'>('7');
+  const pendingApprovals = usePendingRegistrations();
+  const today = new Date().toLocaleDateString('en-CA');
+  const todayBookings = rawSummary?.series?.find((p) => p.day.slice(0, 10) === today)?.bookings ?? 0;
 
   const data = useMemo(() => {
     if (!rawSummary) return null;
@@ -170,13 +156,28 @@ export function AdminDashboard() {
 
       {isLoading && (
         <div role="status" aria-label="Loading dashboard" className="space-y-3">
-          <SkeletonStats count={6} />
-          <div className="grid grid-cols-1 gap-3 xl:grid-cols-4">
-            <SkeletonChart className="h-64 xl:col-span-2" />
-            <SkeletonChart className="h-64" />
-            <SkeletonChart className="h-64" />
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
+            {Array.from({ length: 5 }, (_, i) => (
+              <div key={i} className="flex min-h-[132px] flex-col justify-between rounded-[22px] bg-[var(--surface)] p-4">
+                <Skeleton className="h-4 w-28" />
+                <div>
+                  <Skeleton className="h-8 w-20" />
+                  <Skeleton className="mt-2 h-3 w-24" />
+                </div>
+              </div>
+            ))}
           </div>
-          <SkeletonTable rows={6} />
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-4">
+            <SkeletonChart className="h-72 xl:col-span-2" />
+            <div className="rounded-[22px] bg-[var(--surface)] p-4 xl:col-span-2"><Skeleton className="mb-3 h-5 w-40" /><SkeletonLines rows={5} /></div>
+          </div>
+          <div className="grid grid-cols-1 gap-3 xl:grid-cols-4">
+            <div className="flex flex-col gap-3 xl:col-span-2">
+              <SkeletonTable rows={4} />
+              <div className="rounded-[22px] bg-[var(--surface)] p-4"><Skeleton className="mb-3 h-5 w-40" /><SkeletonLines rows={3} /></div>
+            </div>
+            <div className="rounded-[22px] bg-[var(--surface)] p-4 xl:col-span-2"><Skeleton className="mb-3 h-5 w-32" /><SkeletonLines rows={6} /></div>
+          </div>
         </div>
       )}
 
@@ -184,11 +185,11 @@ export function AdminDashboard() {
         <div className="space-y-3">
           {/* KPI row — real figures only; the selected range is the context. */}
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
-            <Kpi label="Total Bookings" value={data.kpis.totalBookings.toLocaleString('en-IN')} icon="bookings" accent="blue" sub={rangeLabel(range)} />
-            <Kpi label="Total Revenue" value={inr(data.kpis.totalRevenue)} icon="finance" accent="green" sub={rangeLabel(range)} highlight />
-            <Kpi label="Outstanding Credit" value={inr(data.kpis.outstandingAmount)} icon="pricing" accent="amber" sub="current balance" />
+            <Kpi label="Bookings Today" value={todayBookings.toLocaleString('en-IN')} icon="bookings" accent="blue" sub="made today" highlight />
+            <Kpi label="Pending Approvals" value={pendingApprovals.toLocaleString('en-IN')} icon="ticket" accent="amber" sub="registrations to review" />
             <Kpi label="Pending Payments" value={inr(data.paymentOverview.pending)} icon="reports" accent="violet" sub="awaiting settlement" />
             <Kpi label="Active Agencies" value={data.kpis.activeAgencies.toLocaleString('en-IN')} icon="agencies" accent="sky" sub="currently active" />
+            <Kpi label="Active Agents" value={data.kpis.activeAgents.toLocaleString('en-IN')} icon="agents" accent="green" sub="currently active" />
           </div>
 
           {/* Row 1: trend + recent */}
@@ -212,43 +213,58 @@ export function AdminDashboard() {
 
           {/* Row 2: top agencies + booking status + system status */}
           <div className="grid grid-cols-1 gap-3 xl:grid-cols-4">
-            <Card title="Top Performing Agencies" className="xl:col-span-2" action={<Link to="/reports" className="text-base font-semibold text-blue-600 transition-colors">View All</Link>}>
-              <div className="overflow-x-auto rounded-xl border border-[var(--field-border)]">
-                <table className="w-full text-base">
-                  <thead>
-                    <tr className="text-left text-[13px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
-                      <th className="px-3 py-2.5 font-semibold">Agency</th>
-                      <th className="px-3 py-2.5 text-right font-semibold">Bookings</th>
-                      <th className="px-3 py-2.5 text-right font-semibold">Revenue</th>
-                      <th className="px-3 py-2.5 text-right font-semibold">Outstanding</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800/40">
-                    {data.topAgencies.map((a) => (
-                      <tr key={a.agencyId} className="border-t border-slate-100 dark:border-slate-800/40 hover:bg-slate-50/50 dark:hover:bg-slate-900/10">
-                        <td className="px-3 py-3 font-semibold text-[var(--ink)]">{a.agencyName}</td>
-                        <td className="px-3 py-3 text-right tabular-nums text-[var(--ink)]">{a.bookings}</td>
-                        <td className="px-3 py-3 text-right tabular-nums text-[var(--ink)]">{inr(a.revenue)}</td>
-                        <td className="px-3 py-3 text-right tabular-nums text-amber-600 dark:text-amber-400">{inr(a.outstanding)}</td>
+            {/* Left: top agencies with the registrations waiting below, so the column has no empty space. */}
+            <div className="flex flex-col gap-3 xl:col-span-2">
+              <Card title="Top Performing Agencies" action={<Link to="/reports" className="text-base font-semibold text-blue-600 transition-colors">View All</Link>}>
+                <div className="overflow-x-auto rounded-xl border border-[var(--field-border)]">
+                  <table className="w-full text-base">
+                    <thead>
+                      <tr className="text-left text-[13px] uppercase tracking-wider text-slate-400 dark:text-slate-500">
+                        <th className="px-3 py-2.5 font-semibold">Agency</th>
+                        <th className="px-3 py-2.5 text-right font-semibold">Bookings</th>
+                        <th className="px-3 py-2.5 text-right font-semibold">Revenue</th>
+                        <th className="px-3 py-2.5 text-right font-semibold">Outstanding</th>
                       </tr>
-                    ))}
-                    {data.topAgencies.length === 0 && (
-                      <tr><td colSpan={4} className="px-4 py-8 text-center text-sm text-[var(--muted)]">No agency revenue yet.</td></tr>
-                    )}
-                  </tbody>
-                </table>
+                    </thead>
+                    <tbody className="divide-y divide-slate-100 dark:divide-slate-800/40">
+                      {data.topAgencies.map((a) => (
+                        <tr key={a.agencyId} className="border-t border-slate-100 dark:border-slate-800/40 hover:bg-slate-50/50 dark:hover:bg-slate-900/10">
+                          <td className="px-3 py-3 font-semibold text-[var(--ink)]">{a.agencyName}</td>
+                          <td className="px-3 py-3 text-right tabular-nums text-[var(--ink)]">{a.bookings}</td>
+                          <td className="px-3 py-3 text-right tabular-nums text-[var(--ink)]">{inr(a.revenue)}</td>
+                          <td className="px-3 py-3 text-right tabular-nums text-amber-600 dark:text-amber-400">{inr(a.outstanding)}</td>
+                        </tr>
+                      ))}
+                      {data.topAgencies.length === 0 && (
+                        <tr><td colSpan={4} className="px-4 py-8 text-center text-sm text-[var(--muted)]">No agency revenue yet.</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+              {/* Pending approvals — real applications waiting in REVIEW. */}
+            <Card title="Pending Approvals" className="flex-1" action={<Link to="/admin/agencies?tab=pending" className="text-base font-semibold text-blue-600 transition-colors">View All ({pendingApprovals})</Link>}>
+              {pendingApps && pendingApps.items.length > 0 ? (
+                <div className="grid grid-cols-1 gap-2">
+                  {pendingApps.items.map((a) => (
+                    <div key={a.id} className="flex items-center gap-3 rounded-[18px] bg-[var(--inner)] p-3">
+                      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--muted)]"><Icons.agencies className="h-[18px] w-[18px]" /></span>
+                      <div className="min-w-0 flex-1 leading-tight">
+                        <div className="truncate text-base font-semibold text-[var(--ink)]">{a.legalName ?? 'Unnamed application'}</div>
+                        <div className="mt-0.5 truncate text-sm text-[var(--muted)]">{a.isIndependent ? 'Independent Agent' : 'Agency Registration'}</div>
+                      </div>
+                      <Link to={`/admin/applications/${a.id}`} className="rounded-full bg-[var(--surface)] px-3.5 py-1.5 text-base text-[var(--ink)] transition-colors hover:bg-[var(--line)]">Review</Link>
+                    </div>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-base text-[var(--muted)]">No applications waiting for review.</p>
+              )}
+            </Card>
               </div>
-            </Card>
 
-            <Card title="Booking Status">
-              <Donut
-                data={bookingStatusDonut(data.bookingsByStatus)}
-                centerValue={data.kpis.totalBookings.toLocaleString('en-IN')}
-                centerLabel="Total"
-              />
-            </Card>
 
-            <Card title="Integrations" action={<Link to="/admin/integrations" className="text-base font-semibold text-blue-600 transition-colors">Manage</Link>}>
+            <Card title="Integrations" className="xl:col-span-2" action={<Link to="/admin/integrations" className="text-base font-semibold text-blue-600 transition-colors">Manage</Link>}>
               {/* Real runtime state per provider — 'Live' when a real integration
                   is active, 'Mock' when the dev/test fallback is serving it. */}
               <ul className="space-y-3">
@@ -273,25 +289,6 @@ export function AdminDashboard() {
             </Card>
           </div>
 
-          {/* Pending approvals — real applications waiting in REVIEW. */}
-          <Card title="Pending Approvals" action={<Link to="/applications" className="text-base font-semibold text-blue-600 transition-colors">View All ({data.approvals.pendingReview + data.approvals.ekycPending})</Link>}>
-            {pendingApps && pendingApps.items.length > 0 ? (
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-                {pendingApps.items.map((a) => (
-                  <div key={a.id} className="flex items-center gap-3 rounded-[18px] bg-[var(--inner)] p-3">
-                    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--surface)] text-[var(--muted)]"><Icons.agencies className="h-[18px] w-[18px]" /></span>
-                    <div className="min-w-0 flex-1 leading-tight">
-                      <div className="truncate text-base font-semibold text-[var(--ink)]">{a.legalName ?? 'Unnamed application'}</div>
-                      <div className="mt-0.5 truncate text-sm text-[var(--muted)]">{a.isIndependent ? 'Independent Agent' : 'Agency Registration'}</div>
-                    </div>
-                    <Link to="/applications" className="rounded-full bg-[var(--surface)] px-3.5 py-1.5 text-base text-[var(--ink)] transition-colors hover:bg-[var(--line)]">Review</Link>
-                  </div>
-                ))}
-              </div>
-            ) : (
-              <p className="text-base text-[var(--muted)]">No applications waiting for review.</p>
-            )}
-          </Card>
         </div>
       )}
     </AppShell>

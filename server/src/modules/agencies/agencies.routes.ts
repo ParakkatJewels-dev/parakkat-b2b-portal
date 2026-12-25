@@ -5,7 +5,7 @@ import { requireOwnAgency, requireRole } from '../../middleware/rbac';
 import { validate } from '../../middleware/validate';
 import { asyncHandler } from '../../utils/asyncHandler';
 import * as agenciesController from './agencies.controller';
-import { BUSINESS_TYPES, CONTACT_CHANNELS, gstinSchema, mobileSchema, panSchema, postalCodeSchema } from '../onboarding/onboarding.schema';
+import { BUSINESS_TYPES, CONTACT_CHANNELS, gstinSchema, mobileSchema, panSchema, postalCodeSchema, potentialSchema } from '../onboarding/onboarding.schema';
 import { pageQueryShape, searchQuery } from '../../utils/paging';
 import { contractSchema } from '../commercial/contract.schema';
 
@@ -36,18 +36,18 @@ function fromFormData(value: unknown): unknown {
 
 /**
  * Direct onboarding by the resort's staff: the same details as the agency's own registration form
- * (Onboarding SOP §1-2 and the proofs and preferences of step 4), without the business potential.
+ * (Onboarding SOP §1-4: contact, address, business potential, proofs and preferences).
  * GSTIN and PAN are optional, as on the registration form.
  */
 const createAgencySchema = z.preprocess(fromFormData, z.object({
   legalName: z.string().min(2).max(200),
   tradeName: z.string().min(2).max(200).optional(),
-  businessType: z.enum(BUSINESS_TYPES).optional(),
+  businessType: z.enum(BUSINESS_TYPES),
   repName: z.string().min(2).max(200),
   repDesignation: z.string().max(100).optional(),
   contactEmail: z.string().email(),
   contactPhone: mobileSchema,
-  whatsappNumber: mobileSchema.optional(),
+  whatsappNumber: mobileSchema,
   addressLine1: z.string().min(1).max(200),
   addressLine2: z.string().max(200).optional(),
   city: z.string().min(1).max(100),
@@ -64,8 +64,12 @@ const createAgencySchema = z.preprocess(fromFormData, z.object({
   referralSource: z.string().max(300).optional(),
   preferredLanguage: z.string().max(100).optional(),
   preferredChannel: z.enum(CONTACT_CHANNELS).optional(),
-  tier: z.string().min(1),
+  tier: z.string().min(1, 'Select a tier.'),
   isIndependent: z.boolean().optional(),
+  /** The first password, chosen in the form and emailed to the agency. */
+  password: z.string().min(6, 'The password needs at least 6 characters.').max(100),
+  /** Sent as JSON text in the form data. */
+  potential: z.preprocess((v) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return undefined; } }, potentialSchema.optional()),
 }));
 
 /**

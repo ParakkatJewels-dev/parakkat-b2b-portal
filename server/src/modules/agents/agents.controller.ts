@@ -44,7 +44,7 @@ export async function setStatus(req: Request, res: Response): Promise<void> {
 }
 
 export async function resetPassword(req: Request, res: Response): Promise<void> {
-  res.json(await agentsService.resetAgentPassword(req.params.id, actorOf(req.user!)));
+  res.json(await agentsService.resetAgentPassword(req.params.id, actorOf(req.user!), req.body?.password));
 }
 
 export async function forceLogout(req: Request, res: Response): Promise<void> {

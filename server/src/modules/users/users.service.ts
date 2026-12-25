@@ -61,8 +61,9 @@ export async function listUsers(params: ListUsersParams) {
   const text = search && containsText(search);
   const staff = await staffRoles();
   const staffIds = Object.keys(staff);
+  // Agencies and agents are managed in Agency and Agent Management, not listed here.
   const roleWhere: Prisma.UserWhereInput = !role
-    ? {}
+    ? { role: { in: ['ADMIN', 'VERIFIER'] } }
     : isStaffRole(role)
       ? { role: 'ADMIN', id: { in: staffIds.filter((id) => staff[id] === role) } }
       : role === 'ADMIN'

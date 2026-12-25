@@ -10,6 +10,7 @@ import type { BookingState } from '../types/booking';
 import { Icons } from '../components/layout/icons';
 import { PiEyeBold, PiMagnifyingGlassBold, PiPlusBold } from 'react-icons/pi';
 import { formatDate } from '../shared/format';
+import { MobileHome } from '../shared/MobileHome';
 
 const QUICK_ACTIONS = [
   { label: 'New Booking', to: '/book', primary: true, Icon: PiPlusBold },
@@ -76,7 +77,7 @@ export function AgentDashboard() {
 
   return (
     <AppShell>
-      <PageHeader title="My Overview" subtitle="Your bookings, activity and quick actions at a glance." />
+      <div className="hidden md:block"><PageHeader title="My Overview" subtitle="Your bookings, activity and quick actions at a glance." /></div>
 
       {isLoading && (
         <div role="status" aria-label="Loading dashboard" className="space-y-4">
@@ -92,6 +93,7 @@ export function AgentDashboard() {
 
       {data && (
         <>
+          <MobileHome data={data} bookingsPath="/agent/bookings" />
           {/* LARGE SCREENS LAYOUT (OLD UI STYLE) */}
           <div className="hidden xl:flex flex-col gap-6">
             
@@ -223,7 +225,7 @@ export function AgentDashboard() {
           </div>
 
           {/* MOBILE & TABLET VIEWPORTS (COMPACT LAYOUT) */}
-          <div className="xl:hidden grid grid-cols-1 gap-6 lg:grid-cols-3 items-start">
+          <div className="hidden md:grid xl:hidden grid-cols-1 gap-6 lg:grid-cols-3 items-start">
             {/* LEFT COLUMN: Welcome Banner, KPIs, Trend Chart */}
             <div className="lg:col-span-2 space-y-6">
               

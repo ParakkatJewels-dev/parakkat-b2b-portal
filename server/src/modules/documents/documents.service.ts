@@ -1,3 +1,4 @@
+import { documentStorageKey } from '../../lib/storageKey';
 import crypto from 'node:crypto';
 import type { DocumentType } from '@prisma/client';
 import { prisma } from '../../lib/prisma';
@@ -21,7 +22,7 @@ export async function uploadApplicationDocument(input: UploadInput) {
   }
 
   const checksum = crypto.createHash('sha256').update(input.buffer).digest('hex');
-  const storageKey = `applications/${input.applicationId}/${crypto.randomUUID()}-${input.fileName}`;
+  const storageKey = documentStorageKey('applications', input.applicationId, input.fileName);
 
   await getStorage().put(storageKey, input.buffer, input.contentType);
 
@@ -37,22 +38,7 @@ export async function uploadApplicationDocument(input: UploadInput) {
     },
   });
 
-  // While the registration is still being filled in, a new file of a type replaces the earlier one.
-  const application = await prisma.agencyApplication.findUnique({
-    where: { id: input.applicationId },
-    select: { lifecycleState: true },
-  });
-  if (application?.lifecycleState === 'DRAFT') {
-    const older = await prisma.document.findMany({
-      where: { applicationId: input.applicationId, docType: input.docType, id: { not: document.id } },
-      select: { id: true, storageKey: true },
-    });
-    if (older.length > 0) {
-      await prisma.document.deleteMany({ where: { id: { in: older.map((d) => d.id) } } });
-      // Best effort: a file left in storage is harmless, a failed upload is not.
-      await Promise.all(older.map((d) => getStorage().delete(d.storageKey).catch(() => undefined)));
-    }
-  }
+  // Several files of each type may be uploaded; the applicant removes any they do not want.
 
   await recordAuditLogSafe({
     entityType: 'Document',
@@ -64,6 +50,17 @@ export async function uploadApplicationDocument(input: UploadInput) {
   });
 
   return document;
+}
+
+/** Removes a file the applicant uploaded, while the registration is still being filled in. */
+export async function deleteApplicationDocument(applicationId: string, documentId: string): Promise<void> {
+  const application = await prisma.agencyApplication.findUnique({ where: { id: applicationId }, select: { lifecycleState: true } });
+  if (application?.lifecycleState !== 'DRAFT') throw ApiError.conflict('Files can only be removed before the registration is submitted');
+  const doc = await prisma.document.findFirst({ where: { id: documentId, applicationId }, select: { id: true, storageKey: true } });
+  if (!doc) throw ApiError.notFound('Document not found');
+  await prisma.document.delete({ where: { id: doc.id } });
+  // Best effort: a file left in storage is harmless.
+  await getStorage().delete(doc.storageKey).catch(() => undefined);
 }
 
 export async function listApplicationDocuments(applicationId: string) {
