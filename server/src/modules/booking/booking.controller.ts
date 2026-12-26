@@ -4,6 +4,7 @@ import { ApiError } from '../../utils/apiError';
 import type { AuthUser } from '../../types/express';
 import { assertAgentCan } from '../agents/agents.service';
 import * as bookingService from './booking.service';
+import { getSalesContact } from './salesContact';
 import * as bookingVoucher from './voucher.service';
 import * as customerDocs from './customerDocs.service';
 import type { ListBookingsQuery } from './booking.schema';
@@ -141,4 +142,10 @@ export async function retryRebook(req: Request, res: Response): Promise<void> {
 /** Admin: expire lapsed pay-first holds now (also run on a timer by the scheduler). */
 export async function runHoldSweep(_req: Request, res: Response): Promise<void> {
   res.status(200).json({ expired: await bookingService.expireStaleHolds() });
+}
+
+/** The agency's sales contact, shown when a group is too large to book here. */
+export async function salesContact(req: Request, res: Response): Promise<void> {
+  const { agencyId } = agentActor(req.user!);
+  res.json({ contact: await getSalesContact(agencyId) });
 }

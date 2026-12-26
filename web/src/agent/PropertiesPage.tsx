@@ -16,6 +16,7 @@ import { PhotoButton } from '../shared/PhotoButton';
 import { RoomTypeFilter } from '../shared/RoomTypeFilter';
 import { PropertyOverview } from '../shared/PropertyOverview';
 import { ShareButton } from '../shared/ShareRoom';
+import { HeartButton, useRecordView } from '../shared/Wishlist';
 import { DownloadButton } from '../shared/DownloadAssets';
 import { RoomDatesButton, type RoomAnswer, type Stay } from '../shared/RoomDates';
 import { count, roomKey, roomName } from '../shared/stay';
@@ -57,7 +58,7 @@ export function PropertyCard({ property, photo, onOpen }: { property: Property; 
   const cover = photo ?? coversOf(property.rooms)[0];
   return (
     <li className={CARD}>
-      <div className="flex h-44 shrink-0 items-center justify-center bg-[var(--line)] text-[var(--muted)]">
+      <div className="flex h-72 shrink-0 items-center justify-center bg-[var(--line)] text-[var(--muted)]">
         {cover ? <Photo src={cover} alt="" className="h-full w-full object-cover" /> : <PiBuildingsDuotone aria-hidden className="h-12 w-12" />}
       </div>
       <div className="flex flex-1 flex-col p-5">
@@ -75,7 +76,7 @@ export function PropertyCard({ property, photo, onOpen }: { property: Property; 
 function CategoryCard({ room, onOpen }: { room: BrowseRoom; onOpen: () => void }) {
   return (
     <li className={CARD}>
-      <div className="flex h-44 shrink-0 items-center justify-center overflow-hidden bg-[var(--line)] text-[var(--muted)]">
+      <div className="flex h-72 shrink-0 items-center justify-center overflow-hidden bg-[var(--line)] text-[var(--muted)]">
         {room.images.length > 0 ? <Photo src={room.images[0]} alt="" className="h-full w-full object-cover" /> : <PiBedDuotone aria-hidden className="h-10 w-10" />}
       </div>
       <div className="flex flex-1 flex-col p-5">
@@ -86,6 +87,7 @@ function CategoryCard({ room, onOpen }: { room: BrowseRoom; onOpen: () => void }
           <button type="button" onClick={onOpen} aria-label={`View rooms, ${room.roomTypeName}`} className={`w-full after:absolute after:inset-0 ${BUTTON}`}>View rooms</button>
         </div>
       </div>
+      <HeartButton room={{ resortId: room.resortId, roomTypeId: room.roomTypeId, name: room.roomTypeName, resortName: room.resortName, image: room.images[0] ?? null }} className="absolute right-2 top-2 z-10" />
     </li>
   );
 }
@@ -114,7 +116,7 @@ function UnitCard({ unit, room, shared, searched }: { unit: CategoryRoom; room: 
   const name = roomName(number);
   return (
     <li ref={searched ? showFoundRoom : undefined} className={`${CARD} ${searched ? FOUND_ROOM : ''}`}>
-      <div className="flex h-44 shrink-0 items-center justify-center overflow-hidden bg-[var(--line)] text-[var(--muted)]">
+      <div className="flex h-72 shrink-0 items-center justify-center overflow-hidden bg-[var(--line)] text-[var(--muted)]">
         {unit.images.length > 0 || unit.videos?.length ? (
           <PhotoButton name={name} images={unit.images} videos={unit.videos} cover={room.images[0]} className="h-full w-full" />
         ) : room.images.length > 0 ? (
@@ -123,9 +125,7 @@ function UnitCard({ unit, room, shared, searched }: { unit: CategoryRoom; room: 
           <PiDoorDuotone aria-hidden className="h-10 w-10" />
         )}
       </div>
-      {unit.free != null && (
-        <span className={`pointer-events-none absolute right-3 top-3 rounded-full px-3 py-1 text-xs ${unit.free ? 'bg-green-100 text-green-900' : 'bg-slate-200 text-slate-700'}`}>{unit.free ? 'Free' : 'Not free'}</span>
-      )}
+      <HeartButton room={{ resortId: room.resortId, roomTypeId: room.roomTypeId, name: room.roomTypeName, resortName: room.resortName, image: unit.images[0] ?? room.images[0] ?? null, roomKey: unit.key, roomNumber: number }} className="absolute right-2 top-2 z-10" />
       <div className="flex flex-1 flex-col p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h4 aria-label={name} className="flex items-center gap-2 text-3xl font-bold leading-tight tabular-nums">
@@ -152,6 +152,7 @@ function UnitCard({ unit, room, shared, searched }: { unit: CategoryRoom; room: 
 }
 
 function CategoryDetail({ room }: { room: BrowseRoom }) {
+  useRecordView({ resortId: room.resortId, roomTypeId: room.roomTypeId, name: room.roomTypeName, resortName: room.resortName, image: room.images[0] ?? null });
   const searched = useSearchParams()[0].get('no');
   const { data: units = [], isLoading, isError } = useQuery({
     queryKey: ['category-rooms', room.resortId, room.roomTypeId],
@@ -160,19 +161,19 @@ function CategoryDetail({ room }: { room: BrowseRoom }) {
   });
   // What every room has is said once, above the rooms.
   const shared = units.length > 0 ? units[0].features.filter((f) => units.every((u) => u.features.includes(f))) : [];
-  const known = units.some((u) => u.free != null);
   return (
     <>
-      <section aria-label={room.roomTypeName} className="rounded-[24px] bg-[var(--surface)] p-5 sm:p-7">
-        <div className="flex flex-col gap-5 sm:flex-row sm:items-center sm:gap-6">
-          {room.images.length > 0 && <PhotoButton name={room.roomTypeName} images={room.images} className="h-44 w-full shrink-0 rounded-[18px] sm:h-32 sm:w-48" />}
-          <div className="min-w-0 flex-1">
+      <section aria-label={room.roomTypeName} className="rounded-[24px] bg-[var(--surface)] p-3 sm:p-7">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:gap-6">
+          {room.images.length > 0 && <PhotoButton name={room.roomTypeName} images={room.images} className="h-72 w-full shrink-0 rounded-[18px] sm:h-48 sm:w-72" />}
+          <div className="min-w-0 flex-1 px-1 sm:px-0">
             <h2 className="text-[26px] leading-tight text-[var(--ink)]">{room.roomTypeName}</h2>
-            <p className="mt-2 text-sm text-[var(--muted)]">
-              From <span className="text-2xl font-bold tabular-nums text-[var(--ink)]">{inr(room.indicativePricePerNight)}</span> per night, your agency price with GST
+            <p className="mt-2 flex items-baseline gap-1.5 text-sm text-[var(--muted)]">
+              From <span className="text-xl font-bold tabular-nums text-[var(--ink)]">{inr(room.indicativePricePerNight)}</span> / night
             </p>
+            <p className="text-xs text-[var(--muted)]">Your agency price, GST included</p>
           </div>
-          <Link to={`/book?category=${encodeURIComponent(roomKey(room.resortId, room.roomTypeId))}`} className={BUTTON}>Check dates and book</Link>
+          <Link to={`/book?category=${encodeURIComponent(roomKey(room.resortId, room.roomTypeId))}`} className={`${BUTTON} max-sm:mx-1 max-sm:mb-1`}>Check dates and book</Link>
         </div>
         {shared.length > 0 && (
           <div className="mt-7">
@@ -183,13 +184,12 @@ function CategoryDetail({ room }: { room: BrowseRoom }) {
           </div>
         )}
       </section>
-      <section aria-labelledby="category-rooms" className="pt-4">
+      <section aria-labelledby="category-rooms" className="pt-5">
         <h3 id="category-rooms" className="text-lg text-[var(--ink)]">Rooms</h3>
         {isLoading ? (
           <div className="mt-3"><PhotoCardsSkeleton count={Math.min(room.totalRooms ?? 4, 8)} /></div>
         ) : units.length > 0 ? (
           <>
-            <p className="mt-1 text-sm text-[var(--muted)]">{count(units.length, 'room')}{known && `, ${units.filter((u) => u.free).length} free tonight`}</p>
             <ul className={`mt-3 ${GRID}`}>{units.map((u) => <UnitCard key={u.key} unit={u} room={room} shared={shared} searched={u.key === searched} />)}</ul>
           </>
         ) : (

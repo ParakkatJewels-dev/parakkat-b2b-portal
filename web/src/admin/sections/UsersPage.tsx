@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { useSearchParams } from '../../lib/router';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { PiCopyBold, PiEyeBold, PiPulseBold, PiEyeSlashBold, PiTrashBold, PiUserPlusBold } from 'react-icons/pi';
+import { PiBriefcaseBold, PiChartLineUpBold, PiCopyBold, PiEyeBold, PiPulseBold, PiEyeSlashBold, PiShieldCheckBold, PiTrashBold, PiUserPlusBold, PiUsersThreeBold } from 'react-icons/pi';
 import { HiPencil } from 'react-icons/hi2';
 import { AppShell } from '../../components/layout/AppShell';
-import { Badge, Button, DataTable, Modal, PageHeader, SearchInput, Select, Stat, Toggle, Toolbar, type Column, type Tone } from '../../components/ui/kit';
+import { Badge, Button, DataTable, Modal, PageHeader, SearchInput, Select, Toggle, Toolbar, type Column, type Tone } from '../../components/ui/kit';
 import { useAuth } from '../../hooks/useAuth';
 import { confirmDanger, confirmDeactivate, showDeactivated, showAlert, showToast } from '../../lib/alerts';
 import { useDebounced, usePage } from '../../hooks/usePage';
@@ -12,6 +12,8 @@ import * as usersApi from '../../api/users.api';
 import * as couponsApi from '../../api/coupons.api';
 import type { NewUser, PortalUser, UserRole } from '../../api/users.api';
 import { ChoiceBox } from '../../shared/StaySearch';
+import { passwordProblem } from '../../shared/password';
+import { PasswordChecklist } from '../../shared/PasswordChecklist';
 import { Link } from '../../lib/router';
 
 const ROLES: { value: UserRole; label: string; hint: string }[] = [
@@ -145,10 +147,42 @@ export function UsersPage() {
         }
       />
 
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:grid-cols-4 xl:grid-cols-7">
-        {[{ label: 'All users', n: totalUsers, tone: 'slate' as Tone }, ...STAT_ROLES.map((r) => ({ label: r.value === 'AGENCY' ? 'Agencies' : `${r.label}s`, n: byRole[r.value] ?? 0, tone: ROLE_TONE[r.value] }))].map((s) => (
-          <Stat key={s.label} label={s.label} value={s.n} loading={!data} tone={s.tone} />
-        ))}
+      {/* Role summary: one card, a tile per role. Tapping a tile filters the list below. */}
+      <div className="mb-4 grid grid-cols-2 overflow-hidden rounded-[20px] border border-[var(--line)] bg-[var(--surface)] lg:grid-cols-4">
+        {[
+          { key: 'all' as const, label: 'All users', n: totalUsers, Icon: PiUsersThreeBold, chip: 'bg-[#f1f5f9] text-[#334155] dark:bg-white/10 dark:text-white' },
+          ...STAT_ROLES.map((r) => ({
+            key: r.value,
+            label: `${r.label}s`,
+            n: byRole[r.value] ?? 0,
+            Icon: r.value === 'ADMIN' ? PiShieldCheckBold : r.value === 'SALES_MANAGER' ? PiChartLineUpBold : PiBriefcaseBold,
+            chip:
+              r.value === 'ADMIN'
+                ? 'bg-[#f3e8ff] text-[#7c3aed] dark:bg-[#7c3aed]/20 dark:text-[#c4b5fd]'
+                : r.value === 'SALES_MANAGER'
+                  ? 'bg-[#e0f2fe] text-[#0369a1] dark:bg-[#0369a1]/25 dark:text-[#7dd3fc]'
+                  : 'bg-[#fef3c7] text-[#b45309] dark:bg-[#b45309]/25 dark:text-[#fcd34d]',
+          })),
+        ].map((s, i) => {
+          const active = role === s.key;
+          return (
+            <button
+              key={s.key}
+              type="button"
+              onClick={() => setRole(active && s.key !== 'all' ? 'all' : s.key)}
+              aria-pressed={active}
+              className={`flex items-center gap-3 px-4 py-4 text-left transition-colors sm:px-5 sm:py-5 ${i % 2 === 1 ? 'border-l border-[var(--line)]' : ''} ${i >= 2 ? 'border-t border-[var(--line)] lg:border-t-0' : ''} ${i === 2 ? 'lg:border-l' : ''} ${active ? 'bg-[var(--inner)]' : 'hover:bg-[var(--inner)]/60'}`}
+            >
+              <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${s.chip}`}>
+                <s.Icon aria-hidden className="h-5 w-5" />
+              </span>
+              <span className="min-w-0">
+                <span className="block text-2xl font-bold leading-none tabular-nums text-[var(--ink)] sm:text-3xl">{data ? s.n : '–'}</span>
+                <span className="mt-1.5 block truncate text-sm font-medium text-[var(--muted)]">{s.label}</span>
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       <Toolbar>
@@ -210,14 +244,13 @@ function ActivityLink({ user }: { user: PortalUser }) {
   );
 }
 
-/** The server's rules: at least 10 characters with upper- and lower-case letters, a digit and a symbol. */
-function passwordProblem(pw: string): string | null {
-  return pw.length < 6 ? 'The password needs at least 6 characters.' : null;
-}
+
+/** A phone number: digits, spaces or dashes, with an optional + in front. */
+const PHONE = /^\+?[0-9][0-9 -]{8,16}[0-9]$/;
 
 function AddUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: (r: { user: PortalUser; tempPassword?: string }) => void }) {
   const qc = useQueryClient();
-  const [form, setForm] = useState<Omit<NewUser, 'password'>>({ name: '', email: '', role: 'SALES_EXECUTIVE' });
+  const [form, setForm] = useState<Omit<NewUser, 'password'>>({ name: '', email: '', phone: '', role: 'SALES_EXECUTIVE' });
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [tried, setTried] = useState(false);
@@ -227,6 +260,7 @@ function AddUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
   const problems = {
     name: form.name.trim() ? null : 'Type the name.',
     email: EMAIL.test(form.email.trim()) ? null : 'Type a valid email.',
+    phone: !form.phone.trim() ? 'Type the company number.' : PHONE.test(form.phone.trim()) ? null : 'Type a valid phone number.',
     password: passwordProblem(password),
     coupon: isSales ? couponProblem(coupon) : null,
   };
@@ -237,6 +271,7 @@ function AddUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
       const made = await usersApi.createUser({
         name: form.name.trim(),
         email: form.email.trim(),
+        phone: form.phone.trim(),
         role: form.role,
         password,
       });
@@ -292,6 +327,11 @@ function AddUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
           <input type="email" value={form.email} maxLength={200} autoComplete="off" onChange={(e) => setForm({ ...form, email: e.target.value })} placeholder="name@example.com" className={textBox} />
           {show('email')}
         </label>
+        <label className="block">
+          <span className={label}>Company number</span>
+          <input type="tel" inputMode="tel" value={form.phone} maxLength={20} autoComplete="off" onChange={(e) => setForm({ ...form, phone: e.target.value })} placeholder="e.g. 98765 43210" className={textBox} />
+          {show('phone')}
+        </label>
 
         <div className="sm:col-span-2">
           <ChoiceBox label="Role" value={form.role} onChange={(v) => setForm({ ...form, role: v as UserRole })}>
@@ -326,12 +366,9 @@ function AddUserModal({ onClose, onCreated }: { onClose: () => void; onCreated: 
               {showPassword ? <PiEyeSlashBold aria-hidden /> : <PiEyeBold aria-hidden />}
             </button>
           </div>
-          {show('password') || (
-            <p className="mt-1.5 text-sm text-[var(--muted)]">
-              At least 6 characters.{' '}
-              The user must change it at first sign-in.
-            </p>
-          )}
+          <PasswordChecklist password={password} className="mt-2" />
+          {show('password')}
+          <p className="mt-1.5 text-sm text-[var(--muted)]">The user must change it at first sign-in.</p>
         </div>
 
         {save.isError && <p role="alert" className="text-sm text-red-600 sm:col-span-2">{errorText(save.error)}</p>}
@@ -373,6 +410,8 @@ const STAFF_ROLES: UserRole[] = ['ADMIN', 'SALES_MANAGER', 'SALES_EXECUTIVE'];
 function EditUserModal({ user, onClose }: { user: PortalUser; onClose: () => void }) {
   const qc = useQueryClient();
   const [name, setName] = useState(user.name ?? '');
+  const [phone, setPhone] = useState(user.phone ?? '');
+  const phoneProblem = !phone.trim() ? 'Type the company number.' : PHONE.test(phone.trim()) ? null : 'Type a valid phone number.';
   const [role, setRole] = useState<UserRole>(user.role);
   const [tried, setTried] = useState(false);
   const canChangeRole = STAFF_ROLES.includes(user.role);
@@ -388,6 +427,7 @@ function EditUserModal({ user, onClose }: { user: PortalUser; onClose: () => voi
     mutationFn: async () => {
       await usersApi.updateUser(user.id, {
         name: name.trim(),
+        phone: phone.trim(),
         ...(canChangeRole && role !== user.role && { role: role as 'ADMIN' | 'SALES_MANAGER' | 'SALES_EXECUTIVE' }),
       });
       if (isSales && coupon && coupon !== currentCode) await couponsApi.setCoupon(user.id, coupon);
@@ -401,7 +441,7 @@ function EditUserModal({ user, onClose }: { user: PortalUser; onClose: () => voi
   });
   const submit = () => {
     setTried(true);
-    if (!nameProblem && !codeProblem) save.mutate();
+    if (!nameProblem && !phoneProblem && !codeProblem) save.mutate();
   };
   const textBox = 'h-12 w-full rounded-2xl border border-[var(--field-border)] bg-[var(--surface)] px-4 text-base text-[var(--ink)] outline-none placeholder:text-[var(--muted)] focus:border-[var(--ink)] focus:ring-1 focus:ring-[var(--ink)]';
 
@@ -430,6 +470,11 @@ function EditUserModal({ user, onClose }: { user: PortalUser; onClose: () => voi
           <span className="mb-1.5 block text-sm font-bold text-[var(--ink)]">Full name</span>
           <input value={name} maxLength={120} autoComplete="off" onChange={(e) => setName(e.target.value)} className={textBox} />
           {tried && nameProblem && <p className="mt-1.5 text-sm text-red-600">{nameProblem}</p>}
+        </label>
+        <label className="block">
+          <span className="mb-1.5 block text-sm font-bold text-[var(--ink)]">Company number</span>
+          <input type="tel" inputMode="tel" value={phone} maxLength={20} autoComplete="off" onChange={(e) => setPhone(e.target.value)} placeholder="e.g. 98765 43210" className={textBox} />
+          {tried && phoneProblem && <p className="mt-1.5 text-sm text-red-600">{phoneProblem}</p>}
         </label>
         <div>
           <span className="mb-1.5 block text-sm font-bold text-[var(--ink)]">Email</span>

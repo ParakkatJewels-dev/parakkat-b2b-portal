@@ -6,9 +6,9 @@ const ARROW = `${BUTTON} bg-[var(--inner)] text-[var(--ink)] hover:bg-[var(--lin
 const CLOSE = `${BUTTON} bg-[#d93036] text-[#fff] hover:bg-[#b9262c]`;
 
 /** One photo at a time, then the videos, in a plain card. Arrow keys move; Esc or the close button closes; a click outside does not. */
-export function PhotoViewer({ images, videos, name, onClose }: { images: string[]; videos: string[]; name: string; onClose: () => void }) {
+export function PhotoViewer({ images, videos, name, onClose, start = 0 }: { images: string[]; videos: string[]; name: string; onClose: () => void; start?: number }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [index, setIndex] = useState(0);
+  const [index, setIndex] = useState(start);
   // Width ÷ height of the photo or video, so the card takes its shape and leaves no empty bands.
   const [ratio, setRatio] = useState(3 / 2);
   const total = images.length + videos.length;

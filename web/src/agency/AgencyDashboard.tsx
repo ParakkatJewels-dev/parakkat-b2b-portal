@@ -43,7 +43,7 @@ export function AgencyDashboard() {
 
       {data && <MobileHome data={data} bookingsPath="/agency/bookings" />}
       {data && (
-        <div className="hidden space-y-6 md:block">
+        <div className="hidden">
           <div className="flex flex-wrap gap-2">
             {QUICK_ACTIONS.map((a) => (
               <Link

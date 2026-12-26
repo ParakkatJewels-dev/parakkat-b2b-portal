@@ -7,7 +7,8 @@ import { broadcast } from '../../lib/realtime';
 import { ApiError } from '../../utils/apiError';
 import { recordAuditLogSafe } from '../audit/audit.service';
 import { getTierPreset } from '../commercial/tiers';
-import { AGENCY_PASSWORD_MIN, openAgencyLogin } from '../onboarding/agencyLogin';
+import { openAgencyLogin } from '../onboarding/agencyLogin';
+import { assertStrongPassword } from '../auth/passwordPolicy';
 import { CHECKLIST_ITEMS, type Checklist, markSalesVerified, setChosenTier } from '../review/reviewChecklist';
 import { approveAndActivate } from '../review/finalApproval';
 import type { AgencyDocsInput, CreateAgencyInput } from './agencies.service';
@@ -41,9 +42,8 @@ export async function createAgencyThroughOnboarding(
 ): Promise<StaffCreateResult> {
   const tier = input.tier?.toUpperCase();
   if (!tier || !getTierPreset(tier)) throw ApiError.badRequest('Select a tier.');
-  if (!input.password || input.password.length < AGENCY_PASSWORD_MIN) {
-    throw ApiError.badRequest(`The password needs at least ${AGENCY_PASSWORD_MIN} characters.`);
-  }
+  if (!input.password) throw ApiError.badRequest('Type a password.');
+  assertStrongPassword(input.password);
   const uploads =
     docs.all ??
     ([['REGISTRATION_PROOF', docs.registrationProof], ['ADDRESS_PROOF', docs.addressProof], ['OTHER', docs.otherProof]] as const).flatMap(

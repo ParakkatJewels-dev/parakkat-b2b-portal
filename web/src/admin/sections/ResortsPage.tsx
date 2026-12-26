@@ -18,7 +18,7 @@ export function PropertyCard({ resort, onOpen, onEdit }: { resort: CatalogResort
   const stats: [string, number][] = [['Categories', rooms.length], ...(total != null ? [['Rooms', total] as [string, number]] : [])];
   return (
     <section aria-label={name} className="flex w-full max-w-[600px] flex-col overflow-hidden rounded-[24px] bg-[var(--surface)] text-[var(--ink)]">
-      <div className="flex h-56 shrink-0 items-center justify-center bg-[var(--line)] text-[var(--muted)] sm:h-[270px]">
+      <div className="flex h-72 shrink-0 items-center justify-center bg-[var(--line)] text-[var(--muted)] sm:h-[320px]">
         {photo ? <Photo src={photo} alt={name} sizes="(min-width: 640px) 600px, 95vw" className="h-full w-full object-cover" /> : <Icons.resorts className="h-14 w-14" />}
       </div>
       <div className="flex flex-1 flex-col p-5 sm:p-6">

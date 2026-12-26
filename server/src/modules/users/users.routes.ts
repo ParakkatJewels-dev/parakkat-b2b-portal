@@ -9,6 +9,7 @@ import { pageQueryShape, searchQuery } from '../../utils/paging';
 import * as usersController from './users.controller';
 import { createUser, deleteUser, listUsers, setUserStatus, updateUser } from './users.service';
 import { ACTIVITY_CATEGORIES, ACTIVITY_ROLES, listActivity } from './activity';
+import { strongPasswordSchema } from '../auth/passwordPolicy';
 
 const roleEnum = z.enum(['ADMIN', 'SALES_MANAGER', 'SALES_EXECUTIVE', 'VERIFIER', 'AGENCY', 'AGENT']);
 const listUsersQuery = z.object({
@@ -20,11 +21,13 @@ const listUsersQuery = z.object({
 const createUserBody = z.object({
   name: z.string().trim().min(1).max(120),
   email: z.string().trim().email().max(200),
+  // The company phone number the user can be reached on, shown to agencies as their sales contact.
+  phone: z.string().trim().regex(/^\+?[0-9][0-9 -]{8,16}[0-9]$/, 'Type a valid phone number'),
   role: roleEnum,
   agencyId: z.string().uuid().optional(),
   // Typed by the admin. Only a first password: the user
   // must change it at first sign-in, and the new one follows the full password policy.
-  password: z.string().min(6, 'The password needs at least 6 characters.').max(200),
+  password: strongPasswordSchema,
 });
 
 export const usersRouter = Router();
@@ -79,9 +82,10 @@ const userIdParams = z.object({ id: z.string().uuid() });
 const updateUserBody = z
   .object({
     name: z.string().trim().min(1).max(120).optional(),
+    phone: z.string().trim().regex(/^\+?[0-9][0-9 -]{8,16}[0-9]$/, 'Type a valid phone number').optional(),
     role: z.enum(['ADMIN', 'SALES_MANAGER', 'SALES_EXECUTIVE']).optional(),
   })
-  .refine((b) => b.name !== undefined || b.role !== undefined, 'Nothing to change.');
+  .refine((b) => b.name !== undefined || b.phone !== undefined || b.role !== undefined, 'Nothing to change.');
 const actorOf = (req: Request) => ({ actorId: req.user!.id, actorRole: req.user!.role as ActorRole });
 
 /** Changes the name, and for admins and sales staff the role. */

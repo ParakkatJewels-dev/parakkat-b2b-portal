@@ -74,11 +74,6 @@ export function AgencyDetailPage() {
         <div className="flex flex-wrap items-center gap-2.5">
           <h1 className="text-slate-900 dark:text-white">{agency.legalName}</h1>
           <StatusBadge status={agency.status} />
-          {agency.isIndependent && (
-            <span className="rounded-lg bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 text-[9px] font-extrabold uppercase tracking-wider text-indigo-600 dark:text-indigo-400">
-              Independent
-            </span>
-          )}
         </div>
         <div className="flex flex-wrap gap-2">
           {agency.status === 'ACTIVE' ? (

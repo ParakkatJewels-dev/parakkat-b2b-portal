@@ -125,11 +125,11 @@ export function LoginPage() {
         <Brand />
 
         <h1 className="text-[#0f172a] dark:text-white">Sign in to your account</h1>
-        <p className={`mt-2 text-base leading-relaxed ${mutedTextClass}`}>
+        <p className={`mt-2 text-sm leading-relaxed sm:text-base ${mutedTextClass}`}>
           Access wholesale property rates, manage your bookings and keep your agency’s terms in one place.
         </p>
 
-        <form onSubmit={handleSubmit} className="mt-7 space-y-4">
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4 sm:mt-7">
           <div className="space-y-1.5">
             <label htmlFor="email" className={labelClass}>
               Email
@@ -186,12 +186,12 @@ export function LoginPage() {
           <span className="h-px flex-1 bg-[#e2e8f0] dark:bg-[#1e293b]" />
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
-          <Link to="/onboarding/register?type=agency" className={`${secondaryButtonClass} whitespace-nowrap !px-2 !text-sm`}>
+        <div className="grid grid-cols-2 gap-2 sm:gap-3">
+          <Link to="/onboarding/register?type=agency" className={`${secondaryButtonClass} whitespace-nowrap !px-2 !text-[13px] sm:!text-sm`}>
             <PiBriefcaseLight className="h-4 w-4 text-[#64748b] dark:text-[#94a3b8]" />
             Agency
           </Link>
-          <Link to="/onboarding/register?type=independent" className={`${secondaryButtonClass} whitespace-nowrap !px-2 !text-sm`}>
+          <Link to="/onboarding/register?type=independent" className={`${secondaryButtonClass} whitespace-nowrap !px-2 !text-[13px] sm:!text-sm`}>
             <PiUserLight className="h-4 w-4 text-[#64748b] dark:text-[#94a3b8]" />
             Independent agent
           </Link>

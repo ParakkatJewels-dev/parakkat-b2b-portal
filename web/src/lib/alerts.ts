@@ -29,16 +29,37 @@ const shared = {
 const popup = { ...shared, heightAuto: false }; // else SweetAlert2 overrides the page's full-height layout
 const classes = (confirmButton: string) => ({ container: 'portal portal-alert', confirmButton, cancelButton: SECONDARY });
 
+/** A check mark for success messages, in a soft green disc like the mark-inactive alert (styles: portal-alert-success-icon). */
+const CHECK_ICON =
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="34" height="34" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+
+/** A success message in the same box as the other alerts; it closes by itself, or with OK. */
+async function showSuccess(title: string, message?: string): Promise<void> {
+  const Swal = await loadSwal();
+  await Swal.fire({
+    ...popup,
+    icon: 'success',
+    iconHtml: CHECK_ICON,
+    title,
+    text: message,
+    confirmButtonText: 'OK',
+    timer: 3000,
+    customClass: { ...classes(PRIMARY), icon: 'portal-alert-success-icon' },
+  });
+}
+
 const TITLES = { error: 'Something went wrong', warning: 'Please check', info: 'Please note', success: 'Done' };
 
 /** A message the user has to acknowledge. Resolves when it is closed. */
 export async function showAlert(type: SweetAlertIcon & keyof typeof TITLES, message: string, title: string = TITLES[type]): Promise<void> {
+  if (type === 'success') return showSuccess(title, message);
   const Swal = await loadSwal();
   await Swal.fire({ ...popup, icon: type, title, text: message, confirmButtonText: 'OK', customClass: classes(PRIMARY) });
 }
 
 /** A short message in the middle of the screen that goes away by itself. The page stays usable around it. */
 export async function showToast(type: 'success' | 'info' | 'warning', message: string): Promise<void> {
+  if (type === 'success') return showSuccess(message);
   const Swal = await loadSwal();
   await Swal.fire({
     ...shared,

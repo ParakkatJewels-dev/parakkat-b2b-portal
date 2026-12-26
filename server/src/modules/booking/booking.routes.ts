@@ -42,6 +42,9 @@ bookingRouter.post(
  *     tags: [Bookings]
  *     security: [{ bearerAuth: [] }]
  */
+/** The agency's sales contact, for groups too large to book here (AGENT/AGENCY). */
+bookingRouter.get('/sales-contact', ...agencySide, asyncHandler(bookingController.salesContact));
+
 bookingRouter.post(
   '/group',
   ...agencySide,

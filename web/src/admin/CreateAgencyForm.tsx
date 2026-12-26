@@ -5,7 +5,8 @@ import { StepModal } from './StepModal';
 import { PiArrowsClockwiseBold, PiCheckCircleFill, PiWarningBold } from 'react-icons/pi';
 import { Button, Modal } from '../components/ui/kit';
 import { useStaffRole } from '../hooks/useStaffRole';
-import { PASSWORD_MIN, suggestPassword } from '../shared/password';
+import { passwordOk, suggestPassword } from '../shared/password';
+import { PasswordChecklist } from '../shared/PasswordChecklist';
 /** The server's own message, or a plain one. */
 const extractError = (err: unknown): string =>
   (err as { response?: { data?: { message?: string } } }).response?.data?.message ?? 'The agency could not be created';
@@ -540,7 +541,7 @@ export function CreateAgencyForm({ onClose, independent = false }: { onClose: ()
             <Button onClick={() => setAskingTerms(false)} disabled={mutation.isPending}>Cancel</Button>
             <Button
               variant="primary"
-              disabled={mutation.isPending || !tier || password.trim().length < PASSWORD_MIN}
+              disabled={mutation.isPending || !tier || !passwordOk(password.trim())}
               onClick={() => { setTermsError(null); mutation.mutate(); }}
             >
               {mutation.isPending ? 'Sending…' : staffRole ? 'Verify and send email' : 'Approve and send email'}
@@ -570,7 +571,7 @@ export function CreateAgencyForm({ onClose, independent = false }: { onClose: ()
                 <PiArrowsClockwiseBold className="h-4 w-4" /> New
               </button>
             </div>
-            {password.trim().length < PASSWORD_MIN && <p className="text-sm text-red-600">At least {PASSWORD_MIN} characters.</p>}
+            <PasswordChecklist password={password.trim()} className="mt-2" />
           </div>
           {termsError && <p role="alert" className="rounded-xl bg-red-50 px-3.5 py-2.5 text-sm font-semibold text-red-700 dark:bg-red-950/30 dark:text-red-300">{termsError}</p>}
         </div>

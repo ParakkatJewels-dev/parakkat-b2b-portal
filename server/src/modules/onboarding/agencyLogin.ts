@@ -6,14 +6,13 @@ import { ApiError } from '../../utils/apiError';
 import { recordAuditLogSafe } from '../audit/audit.service';
 import { ensureAgency } from '../commercial/commercial.service';
 import { deliverNotification } from '../notifications/notification.service';
+import { assertStrongPassword } from '../auth/passwordPolicy';
 
 interface Actor {
   actorId: string;
   actorRole: ActorRole;
 }
 
-/** The password typed in the approval pop-up: what the agency signs in with until they change it. */
-export const AGENCY_PASSWORD_MIN = 6;
 
 /**
  * Refuses up front when the agency's login cannot be opened: the password is too short, or its
@@ -21,9 +20,7 @@ export const AGENCY_PASSWORD_MIN = 6;
  * anything is marked verified or approved, so a refusal changes nothing.
  */
 export async function assertAgencyLoginPossible(applicationId: string, password?: string): Promise<void> {
-  if (password !== undefined && password.length < AGENCY_PASSWORD_MIN) {
-    throw ApiError.badRequest(`The password needs at least ${AGENCY_PASSWORD_MIN} characters.`);
-  }
+  if (password !== undefined) assertStrongPassword(password);
   const application = await prisma.agencyApplication.findUnique({ where: { id: applicationId }, include: { agency: true } });
   if (!application) throw ApiError.notFound('Application not found');
   // The same address ensureAgency gives the agency's login.
@@ -45,9 +42,7 @@ export async function assertAgencyLoginPossible(applicationId: string, password?
  * Approving twice only changes the password and sends the email again.
  */
 export async function openAgencyLogin(applicationId: string, password: string, actor: Actor): Promise<{ email: string; emailSent: boolean }> {
-  if (password.length < AGENCY_PASSWORD_MIN) {
-    throw ApiError.badRequest(`The password needs at least ${AGENCY_PASSWORD_MIN} characters.`);
-  }
+  assertStrongPassword(password);
   const application = await prisma.agencyApplication.findUnique({ where: { id: applicationId } });
   if (!application) throw ApiError.notFound('Application not found');
 

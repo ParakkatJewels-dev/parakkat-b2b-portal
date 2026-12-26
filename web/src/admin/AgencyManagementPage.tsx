@@ -24,7 +24,8 @@ import { formatPaymentTerms } from '../shared/format';
 import { AlertMessage } from '../components/ui/AlertMessage';
 import { CreateAgencyForm } from './CreateAgencyForm';
 import { PENDING_STATES, usePendingRegistrations } from '../hooks/usePendingRegistrations';
-import { PASSWORD_MIN, suggestPassword } from '../shared/password';
+import { passwordOk, suggestPassword } from '../shared/password';
+import { PasswordChecklist } from '../shared/PasswordChecklist';
 import { MENU_BUTTON, MENU_DANGER, MENU_ITEM, MENU_NEUTRAL, MENU_PANEL, StatusBadge } from './rowMenu';
 import type { ApplicationListItem } from '../types/admin';
 import { AgencyDetailsModal } from './AgencyDetailsModal';
@@ -131,7 +132,6 @@ export function RejectedTab({ independent }: { independent: boolean }) {
                 <td className="px-4 py-3">
                   <div className="font-semibold text-slate-900 dark:text-white">{app.legalName ?? 'Unnamed'}</div>
                   {app.tradeName && <div className="text-sm text-slate-500 dark:text-slate-400">{app.tradeName}</div>}
-                  {app.isIndependent && <div className="text-sm text-slate-500 dark:text-slate-400">Independent agent</div>}
                 </td>
                 <td className="px-4 py-3">
                   <div className="text-slate-800 dark:text-slate-200">{app.repName ?? '—'}</div>
@@ -269,13 +269,14 @@ export function AgenciesTab({ onError, independent = false }: { onError: (m: str
           <tr className="border-b border-slate-200 dark:border-slate-800 text-left text-xs uppercase tracking-wider text-slate-405 dark:text-slate-500">
             <th className="px-4 py-3">{independent ? 'Agent' : 'Agency'}</th>
             <th className="px-4 py-3">Representative</th>
+            <th className="px-4 py-3">Approved by</th>
             <th className="px-4 py-3">Contact</th>
             <th className="px-4 py-3">Status</th>
             <th className="px-4 py-3 text-right">Actions</th>
           </tr>
         </thead>
         <tbody className="divide-y divide-slate-100 dark:divide-slate-800/40">
-          {isLoading && <SkeletonRows rows={6} cols={5} />}
+          {isLoading && <SkeletonRows rows={6} cols={6} />}
           {agencies.map((a) => (
             <tr key={a.id} className="border-b border-slate-100 dark:border-slate-800/20 hover:bg-slate-50/50 dark:hover:bg-slate-900/10 transition-colors">
               <td className="px-4 py-3 font-semibold text-slate-800 dark:text-slate-200">
@@ -283,11 +284,6 @@ export function AgenciesTab({ onError, independent = false }: { onError: (m: str
                   <Link to={`/admin/agencies/${a.id}`} className="text-blue-600 dark:text-blue-400 font-bold hover:underline">
                     {a.application?.tradeName || a.legalName}
                   </Link>
-                  {a.isIndependent && (
-                    <span className="rounded-lg bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                      Independent
-                    </span>
-                  )}
                 </div>
                 {a.application?.tradeName && a.application.tradeName !== a.legalName && (
                   <div className="mt-0.5 text-sm font-normal text-slate-500 dark:text-slate-400">Legal name: {a.legalName}</div>
@@ -301,6 +297,7 @@ export function AgenciesTab({ onError, independent = false }: { onError: (m: str
                   </>
                 ) : <span className="text-slate-400">—</span>}
               </td>
+              <td className="px-4 py-3 font-semibold text-slate-800 dark:text-slate-200">{a.approvedBy ?? <span className="font-normal text-slate-400">—</span>}</td>
               <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
                 <div>{a.contactPhone || '—'}</div>
                 <div className="text-sm text-slate-500 dark:text-slate-400 break-all">{a.contactEmail}</div>
@@ -448,11 +445,6 @@ export function PendingTab({ independent }: { onError?: (m: string | null) => vo
                     <span>{app.legalName ?? '—'}</span>
                     {app.tradeName && app.tradeName !== app.legalName && <span className="text-sm font-normal text-slate-500 dark:text-slate-400">{app.tradeName}</span>}
                   </span>
-                  {app.isIndependent && (
-                    <span className="rounded-lg bg-indigo-50 dark:bg-indigo-950/40 px-2 py-0.5 text-xs font-bold text-indigo-600 dark:text-indigo-400">
-                      Independent
-                    </span>
-                  )}
                   {(app.duplicateCount ?? 0) > 0 && (
                     <span
                       title="Shares a phone, email, name, GSTIN or PAN with another registration, agency or login. Open it to see which."
@@ -599,7 +591,7 @@ function LoginModal({ app, onClose, onDone }: { app: ApplicationListItem; onClos
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<{ password: string; emailSent: boolean } | null>(null);
-  const tooShort = password.trim().length < PASSWORD_MIN;
+  const tooShort = !passwordOk(password.trim());
   const login = app.login!;
 
   async function save() {
@@ -656,7 +648,7 @@ function LoginModal({ app, onClose, onDone }: { app: ApplicationListItem; onClos
                 <button type="button" disabled={busy} onClick={() => setPassword(suggestPassword())} className={`${btn} border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800`}>New</button>
               </div>
             </label>
-            {tooShort && <p className="text-sm text-red-600">The password needs at least {PASSWORD_MIN} characters.</p>}
+            <PasswordChecklist password={password.trim()} />
             {error && <p className="text-sm text-red-600">{error}</p>}
             <div className="flex justify-end gap-2">
               <button disabled={busy} onClick={onClose} className={`${btn} border border-slate-200 text-slate-700 hover:bg-slate-50 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800`}>Cancel</button>

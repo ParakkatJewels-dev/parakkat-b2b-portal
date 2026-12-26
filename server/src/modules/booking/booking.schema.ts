@@ -1,3 +1,4 @@
+import { MAX_ROOMS_PER_BOOKING } from './salesContact';
 import { z } from 'zod';
 import { pageQueryShape, searchQuery } from '../../utils/paging';
 
@@ -55,7 +56,7 @@ export const createBookingSchema = z.object({
 });
 
 export const createGroupBookingSchema = z.object({
-  lines: z.array(createBookingSchema).min(1).max(10),
+  lines: z.array(createBookingSchema).min(1).max(MAX_ROOMS_PER_BOOKING, `You can book up to ${MAX_ROOMS_PER_BOOKING} rooms at a time here. For more rooms, please contact your sales executive.`),
 });
 
 export const bookingIdParamSchema = z.object({ id: z.string().uuid() });

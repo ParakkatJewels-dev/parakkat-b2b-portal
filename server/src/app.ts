@@ -33,6 +33,7 @@ import { catalogRouter } from './modules/catalog/catalog.routes';
 import { photosRouter } from './modules/catalog/photos.routes';
 import { bookingRouter } from './modules/booking/booking.routes';
 import { couponRouter } from './modules/coupons/coupon.routes';
+import { wishlistRouter } from './modules/wishlists/wishlist.routes';
 import { financeRouter } from './modules/finance/finance.routes';
 import { dashboardRouter } from './modules/dashboard/dashboard.routes';
 import { reportsRouter } from './modules/reports/reports.routes';
@@ -145,6 +146,7 @@ export function createApp(options: CreateAppOptions = {}): Express {
   app.use('/api/catalog', catalogRouter);
   app.use('/api/bookings', bookingRouter);
   app.use('/api/coupons', couponRouter);
+  app.use('/api/wishlists', wishlistRouter);
   app.use('/api/finance', financeRouter);
   app.use('/api/dashboard', dashboardRouter);
   app.use('/api/reports', reportsRouter);

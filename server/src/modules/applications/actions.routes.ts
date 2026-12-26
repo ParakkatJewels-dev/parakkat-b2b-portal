@@ -11,11 +11,12 @@ import * as commercial from '../commercial/commercial.service';
 import * as agreement from '../agreement/agreement.service';
 import { contractSchema } from '../commercial/contract.schema';
 import { CHECKLIST_ITEMS, clearNeedsInfo, markSalesVerified, readChecklist, setChecklistItem, setChosenTier, setNeedsInfo } from '../review/reviewChecklist';
-import { AGENCY_PASSWORD_MIN, assertAgencyLoginPossible, closeAgencyLogins, openAgencyLogin, resetAgencyPassword } from '../onboarding/agencyLogin';
+import { assertAgencyLoginPossible, closeAgencyLogins, openAgencyLogin, resetAgencyPassword } from '../onboarding/agencyLogin';
 import { prisma } from '../../lib/prisma';
 import { approveAndActivate } from '../review/finalApproval';
 import { recordAuditLogSafe } from '../audit/audit.service';
 import { ApiError } from '../../utils/apiError';
+import { strongPasswordSchema } from '../auth/passwordPolicy';
 
 // Mounted under /api/applications/:id
 export const applicationActionsRouter = Router({ mergeParams: true });
@@ -27,7 +28,7 @@ function actorFrom(user: AuthUser) {
 const idParam = z.object({ id: z.string().uuid() });
 const rejectBody = z.object({ reason: z.string().min(3).max(1000) });
 /** The agency's first password, chosen in the approval pop-up and emailed to the agency. */
-const agencyPassword = z.string().min(AGENCY_PASSWORD_MIN, `The password needs at least ${AGENCY_PASSWORD_MIN} characters.`).max(100);
+const agencyPassword = strongPasswordSchema;
 const salesVerifyBody = z.object({ password: agencyPassword });
 const tierChoice = z.string().min(1, 'Select a tier.').max(20);
 /** Approving opens the agency's login, so it takes the password, and the tier chosen by hand (there is no default). */

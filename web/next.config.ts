@@ -26,6 +26,8 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // Development only: the default corner covers the account capsule in the sidebar.
   devIndicators: { position: 'bottom-right' },
+  // Development only: lets a phone on the same Wi-Fi open the dev site by this PC's address.
+  allowedDevOrigins: ['192.168.*.*', '10.*.*.*'],
   env: {
     NEXT_PUBLIC_SUPABASE_URL: process.env.NEXT_PUBLIC_SUPABASE_URL,
     NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY: process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY,

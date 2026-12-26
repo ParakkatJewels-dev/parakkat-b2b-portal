@@ -591,8 +591,8 @@ body:not(.swal2-toast-shown) .portal.portal-alert.swal2-container.swal2-backdrop
   overflow-wrap: anywhere;
 }
 .portal.portal-alert .swal2-actions { gap: 0.625rem; margin-top: 1.5rem; }
-/* Mark inactive: a soft amber disc with a person icon, and an amber top edge, in the same size box. */
-.portal.portal-alert .portal-alert-deactivate { border-top: 4px solid #d97706; }
+/* Mark inactive: a soft amber disc with a person icon in the same size box. */
+.portal.portal-alert .portal-alert-deactivate { border-top: 0; }
 .portal.portal-alert .portal-alert-soft-icon.swal2-icon {
   width: 4.5rem; height: 4.5rem; border: 0 !important; border-radius: 9999px;
   background-color: #fef3c7; color: #b45309 !important;
@@ -829,5 +829,39 @@ body.swal2-toast-shown .portal.portal-alert.swal2-container { width: 35.25rem; o
 /* Pages that carry their own top bar (search results) hide the portal's one, on every screen size. */
 body[data-own-topbar] .portal-topbar { display: none; }
 @media (max-width: 767px) {
-  body[data-own-topbar] .portal-main { padding-top: 4.75rem; }
+  body[data-own-topbar] .portal-main { padding-top: 5.25rem; }
 }
+
+/* Phones: buttons one step shorter on every page and pop-up, signed in or not (44→40, 48→42, 56→48 px). Round icon buttons stay round. */
+@media (max-width: 767px) {
+  :is(button, a, [role="button"], input[type="submit"]).h-11 { height: 2.5rem; }
+  :is(button, a, [role="button"]).h-11.w-11 { width: 2.5rem; }
+  :is(button, a, [role="button"], input[type="submit"]).h-12 { height: 2.625rem; }
+  :is(button, a, [role="button"]).h-12.w-12 { width: 2.625rem; }
+  :is(button, a, [role="button"], input[type="submit"]).h-14 { height: 3rem; }
+  :is(button, a, [role="button"]).h-14.w-14 { width: 3rem; }
+  :is(button, a, [role="button"]).min-h-11 { min-height: 2.5rem; }
+  :is(button, a, [role="button"]).min-h-12 { min-height: 2.625rem; }
+  :is(button, a, [role="button"]).min-h-14 { min-height: 3rem; }
+}
+
+/* Phones: fixed-size headings and figures follow the same smaller scale as the rest of the text. */
+@media (max-width: 767px) {
+  .portal .text-\[22px\] { font-size: 18px; line-height: 24px; }
+  .portal .text-\[25px\], .portal .text-\[26px\] { font-size: 19px; line-height: 25px; }
+  .portal .text-\[28px\] { font-size: 20px; line-height: 26px; }
+  .portal .text-\[34px\] { font-size: 24px; line-height: 28px; }
+}
+
+/* Phones: in a "title/tabs ... button" row, a button that wraps onto its own line stays on the right. */
+@media (max-width: 767px) {
+  .flex-wrap.justify-between > :last-child:not(:first-child) { margin-left: auto; }
+}
+
+/* Success: a soft green disc with a check mark, the same size as the mark-inactive alert. */
+.portal.portal-alert .portal-alert-success-icon.swal2-icon {
+  width: 4.5rem; height: 4.5rem; border: 0 !important; border-radius: 9999px;
+  background-color: #e5f6e5; color: #00a800 !important;
+}
+.portal.portal-alert .portal-alert-success-icon .swal2-icon-content { font-size: inherit; display: flex; }
+.dark .portal.portal-alert .portal-alert-success-icon.swal2-icon { background-color: rgba(0, 168, 0, 0.18); color: #4ade80 !important; }

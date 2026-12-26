@@ -247,3 +247,19 @@ export interface GuestSummary {
 export async function listGuests(): Promise<{ guests: GuestSummary[]; totalStays: number }> {
   return (await httpClient.get('/bookings/guests')).data;
 }
+
+/** Most rooms an agent or agency can book in one go here (the server enforces the same). */
+export const MAX_ROOMS_PER_BOOKING = 5;
+
+export interface SalesContact {
+  name: string | null;
+  phone: string | null;
+  whatsappNumber: string | null;
+  email: string;
+}
+
+/** The agency's sales contact: its relationship manager, or the sales executive who verified it. */
+export async function getSalesContact(): Promise<SalesContact | null> {
+  const res = await httpClient.get('/bookings/sales-contact');
+  return res.data.contact ?? null;
+}

@@ -11,7 +11,9 @@ import { isSessionSharedWithOtherTabs } from '../../store/sessionTabs';
 import { Icons, type IconName } from './icons';
 import { ThemeToggle } from '../ThemeToggle';
 import { MobileMenu } from './MobileMenu';
-import { BrandMark } from '../../auth/AuthLayout';
+import { BrandLockup } from '../../auth/AuthLayout';
+import { WishlistHost } from '../../shared/Wishlist';
+import { ChangePasswordModal } from '../../shared/ChangePasswordCard';
 import { UserCapsule } from './UserCapsule';
 import { AssistantButton, AssistantPanel } from './Assistant';
 import { confirmDanger } from '../../lib/alerts';
@@ -97,13 +99,9 @@ const NAV_GROUPS: Record<string, NavGroup[]> = {
     },
   ],
   AGENCY: [
-    {
-      category: 'Core Services',
-      items: [
-        { label: 'Dashboard', icon: 'dashboard', to: '/' },
-        { label: 'Property Search', icon: 'search', to: '/book' },
-      ],
-    },
+    { category: 'Core Services', items: [{ label: 'Dashboard', icon: 'dashboard', to: '/' }] },
+    { category: 'Search & Book', items: [{ label: 'Property Search', icon: 'search', to: '/book' }] },
+    { category: 'Wishlists', items: [{ label: 'Wishlists', icon: 'heart', to: '/wishlists' }] },
     {
       category: 'Properties',
       items: [{ label: 'Properties', icon: 'resorts', to: '/properties' }],
@@ -134,13 +132,9 @@ const NAV_GROUPS: Record<string, NavGroup[]> = {
     },
   ],
   AGENT: [
-    {
-      category: 'Core Services',
-      items: [
-        { label: 'Dashboard', icon: 'dashboard', to: '/' },
-        { label: 'Search & Book', icon: 'search', to: '/book' },
-      ],
-    },
+    { category: 'Core Services', items: [{ label: 'Dashboard', icon: 'dashboard', to: '/' }] },
+    { category: 'Search & Book', items: [{ label: 'Search & Book', icon: 'search', to: '/book' }] },
+    { category: 'Wishlists', items: [{ label: 'Wishlists', icon: 'heart', to: '/wishlists' }] },
     {
       category: 'Properties',
       items: [{ label: 'Properties', icon: 'resorts', to: '/properties' }],
@@ -188,7 +182,7 @@ const AGENT_MOBILE_NAV = [
   { label: 'Properties', icon: 'resorts' as const, to: '/properties' },
   { label: 'Book', icon: 'quickBooking' as const, to: '/book' },
   { label: 'Bookings', icon: 'bookings' as const, to: '/agent/bookings' },
-  { label: 'Profile', icon: 'agents' as const, to: '/agent/profile' },
+  { label: 'Wishlists', icon: 'heart' as const, to: '/wishlists' },
 ];
 
 /** Phone tab bars for admins (sales staff too) and agencies; 'menu' opens the full side menu. */
@@ -205,7 +199,7 @@ const AGENCY_MOBILE_NAV: MobileTab[] = [
   { label: 'Bookings', icon: 'bookings', to: '/agency/bookings' },
   { label: 'Book', icon: 'quickBooking', to: '/book' },
   { label: 'Payments', icon: 'finance', to: '/agency/payments' },
-  { label: 'Agents', icon: 'agents', to: '/agency/agents' },
+  { label: 'Wishlists', icon: 'heart', to: '/wishlists' },
 ];
 
 let savedScrollTop = 0;
@@ -559,15 +553,9 @@ export function AppShell({ children, title: _title, onBack }: { children: ReactN
   const renderSidebar = () => (
     <>
       {/* Brand */}
-      <div className="flex items-center gap-1.5 px-5 pb-6 pt-6">
-        {/* --ink is near-black on the light theme and light on the dark one, so the logo stays visible. */}
-        <span className="flex h-16 w-14 shrink-0 items-center justify-center text-[var(--ink)]">
-          <BrandMark className="h-16 w-[52px]" />
-        </span>
-        <div className="min-w-0 flex-1 pt-[30px] leading-tight">
-          <div className="text-[25px] font-bold leading-none text-[var(--ink)]">Parakkat</div>
-          <div className="-mt-0.5 text-xs text-[var(--muted)]">B2B Portal</div>
-        </div>
+      {/* --ink is near-black on the light theme and light on the dark one, so the logo stays visible. */}
+      <div className="px-5 pb-6 pt-6 text-[var(--ink)]">
+        <BrandLockup size="lg" />
       </div>
 
 
@@ -720,11 +708,7 @@ export function AppShell({ children, title: _title, onBack }: { children: ReactN
                 aria-hidden={scrolled || undefined}
                 tabIndex={scrolled ? -1 : undefined}
               >
-                <BrandMark className="h-11 w-9 shrink-0" />
-                <span className="min-w-0 pt-3 leading-none">
-                  <span className="block text-lg font-bold leading-tight">Parakkat</span>
-                  <span className="-mt-1 block text-[11px] leading-none text-[var(--muted)]">B2B Portal</span>
-                </span>
+                <BrandLockup size="sm" />
               </Link>
             </div>
           )}
@@ -791,6 +775,8 @@ export function AppShell({ children, title: _title, onBack }: { children: ReactN
           </div>
         );
       })()}
+      <WishlistHost />
+      <ChangePasswordModal />
     </div>
   );
 }

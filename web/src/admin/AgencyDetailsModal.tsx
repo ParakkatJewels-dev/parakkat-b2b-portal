@@ -154,11 +154,6 @@ export function AgencyDetailsModal({ agencyId, onClose }: { agencyId: string; on
                     {tierText}
                   </span>
                 )}
-                {a.isIndependent && (
-                  <span className="rounded-full border border-indigo-300 bg-indigo-50 px-2.5 py-0.5 text-[13px] font-semibold text-indigo-700 dark:border-indigo-800 dark:bg-indigo-950/40 dark:text-indigo-300">
-                    Independent agent
-                  </span>
-                )}
                 <span className="text-sm text-[var(--muted)]">
                   {a.activatedAt ? `Active since ${date(a.activatedAt)}` : `Added on ${date(a.createdAt)}`}
                 </span>

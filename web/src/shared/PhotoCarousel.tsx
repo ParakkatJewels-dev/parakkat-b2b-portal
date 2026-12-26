@@ -1,14 +1,17 @@
 import { useRef, useState } from 'react';
 import { Photo } from './Photo';
+import { PhotoViewer } from './PhotoViewer';
 
 /**
  * Photos, then videos, filling their container. They sit side by side in a row that
  * slides with the finger and snaps to one photo; the dots at the bottom show where
  * you are and jump to a photo when tapped.
  */
-export function PhotoCarousel({ images, videos = [], alt, sizes }: { images: string[]; videos?: string[]; alt: string; sizes?: string }) {
+export function PhotoCarousel({ images, videos = [], alt, sizes, viewable = true }: { images: string[]; videos?: string[]; alt: string; sizes?: string; /** Tapping a photo opens all of them full size. */ viewable?: boolean }) {
   const track = useRef<HTMLDivElement>(null);
   const [shown, setShown] = useState(0);
+  // The photo opened full size, by its place in the row.
+  const [viewing, setViewing] = useState<number | null>(null);
   const slides = [...images.map((src) => ({ kind: 'photo' as const, src })), ...videos.map((src) => ({ kind: 'video' as const, src }))];
   const total = slides.length;
   const onVideo = slides[shown]?.kind === 'video';
@@ -37,7 +40,13 @@ export function PhotoCarousel({ images, videos = [], alt, sizes }: { images: str
             ) : (
               // Only the photos next to the one on screen are loaded straight away.
               Math.abs(i - shown) <= 1 ? (
-                <Photo src={s.src} alt={i === shown ? alt : ''} sizes={sizes} className="absolute inset-0 h-full w-full object-cover" />
+                viewable ? (
+                  <button type="button" onClick={() => setViewing(i)} aria-label={`View all photos of ${alt}`} className="absolute inset-0 cursor-zoom-in">
+                    <Photo src={s.src} alt={i === shown ? alt : ''} sizes={sizes} className="absolute inset-0 h-full w-full object-cover" />
+                  </button>
+                ) : (
+                  <Photo src={s.src} alt={i === shown ? alt : ''} sizes={sizes} className="absolute inset-0 h-full w-full object-cover" />
+                )
               ) : (
                 <div className="absolute inset-0 bg-[var(--line)]" />
               )
@@ -62,6 +71,7 @@ export function PhotoCarousel({ images, videos = [], alt, sizes }: { images: str
           </div>
         </div>
       )}
+      {viewing !== null && <PhotoViewer images={images} videos={videos} name={alt} start={viewing} onClose={() => setViewing(null)} />}
     </div>
   );
 }

@@ -8,6 +8,7 @@ import * as agenciesController from './agencies.controller';
 import { BUSINESS_TYPES, CONTACT_CHANNELS, gstinSchema, mobileSchema, panSchema, postalCodeSchema, potentialSchema } from '../onboarding/onboarding.schema';
 import { pageQueryShape, searchQuery } from '../../utils/paging';
 import { contractSchema } from '../commercial/contract.schema';
+import { strongPasswordSchema } from '../auth/passwordPolicy';
 
 import { uploadAgencyDocs } from '../../middleware/upload';
 
@@ -67,7 +68,7 @@ const createAgencySchema = z.preprocess(fromFormData, z.object({
   tier: z.string().min(1, 'Select a tier.'),
   isIndependent: z.boolean().optional(),
   /** The first password, chosen in the form and emailed to the agency. */
-  password: z.string().min(6, 'The password needs at least 6 characters.').max(100),
+  password: strongPasswordSchema,
   /** Sent as JSON text in the form data. */
   potential: z.preprocess((v) => { if (typeof v !== 'string') return v; try { return JSON.parse(v); } catch { return undefined; } }, potentialSchema.optional()),
 }));

@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { PiArrowLeftBold, PiCaretRightBold, PiSignOutBold, PiUserCircleBold, PiUserPlusBold } from 'react-icons/pi';
+import { PiArrowLeftBold, PiCaretRightBold, PiKeyBold, PiSignOutBold, PiUserCircleBold, PiUserPlusBold } from 'react-icons/pi';
+import { openPasswordWindow } from '../../shared/ChangePasswordCard';
 import * as authApi from '../../api/auth.api';
 import { Link } from '../../lib/router';
 import type { AuthUser } from '../../types/auth';
@@ -202,6 +203,11 @@ export function MobileMenu({
                 <PiCaretRightBold aria-hidden className="h-4 w-4 text-[var(--muted)]" />
               </Link>
             )}
+            <button type="button" onClick={() => { onClose(); openPasswordWindow(); }} className={`${ROW} w-full text-left`}>
+              <span className={ICON_BOX}><PiKeyBold className="h-[18px] w-[18px]" /></span>
+              <span className="flex-1">Change password</span>
+              <PiCaretRightBold aria-hidden className="h-4 w-4 text-[var(--muted)]" />
+            </button>
             <a href="/login" target="_blank" rel="noopener" onClick={onClose} className={ROW}>
               <span className={ICON_BOX}><PiUserPlusBold className="h-[18px] w-[18px]" /></span>
               <span className="flex-1">Sign in as another user</span>

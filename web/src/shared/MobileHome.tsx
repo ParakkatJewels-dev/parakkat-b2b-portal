@@ -6,6 +6,7 @@ import * as bookingApi from '../api/booking.api';
 import type { AgencySummary } from '../types/dashboard';
 import type { BookingState } from '../types/booking';
 import { formatDate } from './format';
+import { HeartButton } from './Wishlist';
 
 const inr = (n: number) => `₹${Math.round(n).toLocaleString('en-IN')}`;
 
@@ -59,13 +60,13 @@ export function MobileHome({ data, bookingsPath }: { data: AgencySummary; bookin
   ];
 
   return (
-    <div className="-mx-3 -mt-6 md:hidden">
-      <div className="space-y-7 px-3 pt-4">
+    <div className="-mx-3 -mt-6 md:mx-0 md:mt-0">
+      <div className="flex flex-col gap-7 px-3 pt-4 md:gap-9 md:px-0 md:pt-0">
         {/* Search, like Search & Book */}
-        <section>
+        <section className="md:mx-auto md:w-full md:max-w-2xl lg:hidden">
           <button
             type="button"
-            onClick={() => navigate('/book')}
+            onClick={() => navigate('/book?find=1')}
             className="flex min-h-14 w-full items-center justify-center gap-3 rounded-full border border-[var(--line)] bg-[var(--surface)] px-5 text-[var(--ink)]"
           >
             <PiMagnifyingGlassBold className="h-5 w-5 shrink-0" aria-hidden />
@@ -90,9 +91,9 @@ export function MobileHome({ data, bookingsPath }: { data: AgencySummary; bookin
         {slides.length > 0 && (
           <section aria-label="Rooms">
             <h2 className="mb-3 text-lg font-bold text-[var(--ink)]">Stay at {slides[0].resortName}</h2>
-            <ul className="-mx-3 flex snap-x snap-mandatory scroll-px-3 gap-3 overflow-x-auto px-3 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <ul className="-mx-3 flex snap-x snap-mandatory scroll-px-3 gap-3 overflow-x-auto px-3 pb-1 [scrollbar-width:none] md:mx-0 md:scroll-px-0 md:px-0 [&::-webkit-scrollbar]:hidden">
               {slides.map((r) => (
-                <li key={`${r.resortId}-${r.roomTypeId}`} className="w-[44%] shrink-0 snap-start">
+                <li key={`${r.resortId}-${r.roomTypeId}`} className="relative w-[44%] shrink-0 snap-start sm:w-[30%] lg:w-[22%] xl:w-[17%]">
                   <Link to="/book" className="block text-[var(--ink)]">
                     <div className="aspect-square overflow-hidden rounded-[20px] bg-[var(--line)]">
                       <img src={r.images[0]} alt="" loading="lazy" className="h-full w-full object-cover" />
@@ -102,6 +103,7 @@ export function MobileHome({ data, bookingsPath }: { data: AgencySummary; bookin
                       {r.indicativePricePerNight > 0 ? `From ${inr(r.indicativePricePerNight)} a night` : ''}
                     </p>
                   </Link>
+                  <HeartButton room={{ resortId: r.resortId, roomTypeId: r.roomTypeId, name: r.roomTypeName, resortName: r.resortName, image: r.images[0] ?? null }} className="absolute right-1.5 top-1.5" />
                 </li>
               ))}
             </ul>
@@ -109,14 +111,14 @@ export function MobileHome({ data, bookingsPath }: { data: AgencySummary; bookin
         )}
 
         {/* Booking chips */}
-        <section>
+        <section className="lg:order-first">
           <h2 className="text-xl font-bold text-[var(--ink)]">Your bookings at a glance</h2>
-          <div className="-mx-3 mt-3 flex gap-2.5 overflow-x-auto px-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div className="-mx-3 mt-3 flex gap-2.5 overflow-x-auto px-3 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-5 md:gap-3 md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden">
             {chips.map((c) => (
               <Link
                 key={c.label}
                 to={bookingsPath}
-                className="flex min-w-[118px] shrink-0 flex-col items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-center"
+                className="flex min-w-[118px] shrink-0 flex-col items-center justify-center rounded-2xl border border-[var(--line)] bg-[var(--surface)] px-4 py-3 text-center transition-colors hover:bg-[var(--inner)] md:min-w-0 md:py-5"
               >
                 <span className="text-2xl font-bold tabular-nums text-[var(--ink)]">{c.value.toLocaleString('en-IN')}</span>
                 <span className="mt-0.5 text-xs font-semibold text-[var(--muted)]">{c.label}</span>
@@ -136,7 +138,7 @@ export function MobileHome({ data, bookingsPath }: { data: AgencySummary; bookin
               No bookings yet. Your first one will show here.
             </div>
           ) : (
-            <ul className="mt-3 space-y-2.5">
+            <ul className="mt-3 space-y-2.5 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
               {data.recentBookings.slice(0, 5).map((b) => (
                 <li key={b.id}>
                   <Link to={bookingsPath} className="flex items-center gap-3 rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-3">
@@ -160,7 +162,7 @@ export function MobileHome({ data, bookingsPath }: { data: AgencySummary; bookin
 
       {/* Reminder above the tab bar */}
       {toast && (
-        <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 overflow-hidden rounded-2xl border border-white/10 bg-[#242424] text-white">
+        <div className="fixed inset-x-3 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 lg:inset-x-auto lg:bottom-6 lg:right-6 lg:w-96 overflow-hidden rounded-2xl border border-white/10 bg-[#242424] text-white">
           <div className="flex items-center gap-2 px-4 pt-3 text-xs font-bold text-white/90">
             <PiClockBold className="h-4 w-4 text-[#eef36b]" aria-hidden />
             Guests arriving soon

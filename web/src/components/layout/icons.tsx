@@ -1,6 +1,7 @@
 import type { IconType } from 'react-icons';
 import {
   PiCalendarPlusLight,
+  PiHeartLight,
   PiArrowsClockwiseLight,
   PiBellLight,
   PiBuildingOfficeLight,
@@ -70,6 +71,7 @@ export const Icons = {
   support: icon(PiLifebuoyLight),
   logout: icon(PiSignOutLight),
   dots: icon(PiDotsThreeVerticalLight),
+  heart: icon(PiHeartLight),
 };
 
 export type IconName = keyof typeof Icons;

@@ -120,7 +120,7 @@ function RoomCards({ rooms, onSelect }: { rooms: CatalogRoom[]; onSelect: (id: s
         const cover = room.images[0]?.url ?? room.roomCoverUrl;
         return (
           <li key={room.roomTypeId} className="relative flex flex-col overflow-hidden rounded-[24px] bg-[var(--surface)] text-[var(--ink)]">
-            <div className="flex h-40 shrink-0 items-center justify-center overflow-hidden bg-[var(--line)] text-[var(--muted)]">
+            <div className="flex h-72 shrink-0 items-center justify-center overflow-hidden bg-[var(--line)] text-[var(--muted)]">
               {cover ? (
                 <Photo src={cover} alt="" className="h-full w-full object-cover" />
               ) : (
@@ -288,7 +288,7 @@ function UnitCards({ resortId, room, units: all, loading, shared, onAdd }: { res
                 ref={unit.key === searched ? showFoundRoom : undefined}
                 className={`relative flex flex-col overflow-hidden rounded-[24px] bg-[var(--surface)] text-[var(--ink)] ${unit.key === searched ? FOUND_ROOM : ''}`}
               >
-                <div className="flex h-44 shrink-0 items-center justify-center overflow-hidden bg-[var(--line)] text-[var(--muted)]">
+                <div className="flex h-72 shrink-0 items-center justify-center overflow-hidden bg-[var(--line)] text-[var(--muted)]">
                   {findingPhotos ? (
                     <Skeleton className="h-full w-full !rounded-none" />
                   ) : photos?.[unit.key]?.length || videos?.[unit.key]?.length ? (

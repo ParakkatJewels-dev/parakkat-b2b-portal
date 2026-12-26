@@ -20,7 +20,8 @@ import {
 } from 'react-icons/pi';
 import { Pagination } from '../../components/ui/Pagination';
 import { SkeletonRows } from '../../components/ui/Skeleton';
-import { PASSWORD_MIN, suggestPassword } from '../../shared/password';
+import { passwordOk, suggestPassword } from '../../shared/password';
+import { PasswordChecklist } from '../../shared/PasswordChecklist';
 import { MENU_BUTTON, MENU_DANGER, MENU_GOOD, MENU_ITEM, MENU_NEUTRAL, MENU_PANEL, MENU_WARN, StatusBadge } from '../rowMenu';
 import * as agentsApi from '../../api/agents.api';
 import type { Agent, Permissions } from '../../api/agents.api';
@@ -331,7 +332,7 @@ function AgentLoginModal({ agent, onClose, onSaved }: { agent: Agent; onClose: (
   const [password, setPassword] = useState(suggestPassword);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const tooShort = password.trim().length < PASSWORD_MIN;
+  const tooShort = !passwordOk(password.trim());
 
   async function save() {
     setBusy(true);
@@ -371,7 +372,7 @@ function AgentLoginModal({ agent, onClose, onSaved }: { agent: Agent; onClose: (
             <Button type="button" onClick={() => setPassword(suggestPassword())} disabled={busy}>New</Button>
           </div>
         </Field>
-        {tooShort && <p className="text-sm text-red-600">The password needs at least {PASSWORD_MIN} characters.</p>}
+        <PasswordChecklist password={password.trim()} className="mt-2" />
         {error && <p className="text-sm text-red-600">{error}</p>}
       </div>
     </Modal>

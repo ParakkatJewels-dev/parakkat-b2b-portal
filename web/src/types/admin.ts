@@ -181,6 +181,8 @@ export interface TierPreset {
 
 export interface Agency {
   id: string;
+  /** Who approved it: its sales contact, or the sales executive who verified it. */
+  approvedBy?: string | null;
   legalName: string;
   gstin: string;
   pan: string;

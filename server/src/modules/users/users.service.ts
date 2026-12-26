@@ -32,6 +32,7 @@ const USER_SELECT = {
   id: true,
   name: true,
   email: true,
+  phone: true,
   role: true,
   status: true,
   mfaEnabled: true,
@@ -93,6 +94,8 @@ export async function listUsers(params: ListUsersParams) {
 export interface CreateUserInput {
   name: string;
   email: string;
+  /** The company phone number. */
+  phone: string;
   role: ShownRole;
   /** Needed for AGENCY and AGENT logins; ignored for ADMIN and VERIFIER. */
   agencyId?: string;
@@ -121,6 +124,7 @@ export async function createUser(input: CreateUserInput, actor: { actorId: strin
         id: login.id,
         email,
         name: input.name.trim(),
+        phone: input.phone.trim(),
         passwordHash: login.passwordHash,
         role: staffRole ? 'ADMIN' : (input.role as Role),
         agencyId,
@@ -165,6 +169,7 @@ async function keepOneAdmin(userId: string) {
 
 export interface UpdateUserInput {
   name?: string;
+  phone?: string;
   /** Only between Admin, Sales Manager and Sales Executive. Agency and agent roles come from onboarding. */
   role?: 'ADMIN' | StaffRole;
 }
@@ -180,8 +185,12 @@ export async function updateUser(userId: string, input: UpdateUserInput, actor: 
     await setStaffRole(user.id, isStaffRole(input.role) ? input.role : null, actor);
   }
   const updated =
-    input.name !== undefined
-      ? await prisma.user.update({ where: { id: userId }, data: { name: input.name.trim() }, select: USER_SELECT })
+    input.name !== undefined || input.phone !== undefined
+      ? await prisma.user.update({
+          where: { id: userId },
+          data: { ...(input.name !== undefined && { name: input.name.trim() }), ...(input.phone !== undefined && { phone: input.phone.trim() }) },
+          select: USER_SELECT,
+        })
       : user;
   await recordAuditLogSafe({
     entityType: 'User',
@@ -189,8 +198,8 @@ export async function updateUser(userId: string, input: UpdateUserInput, actor: 
     event: 'USER_UPDATED',
     actorId: actor.actorId,
     actorRole: actor.actorRole,
-    before: { name: user.name, role: currentRole },
-    after: { name: updated.name, role: input.role ?? currentRole },
+    before: { name: user.name, phone: user.phone, role: currentRole },
+    after: { name: updated.name, phone: updated.phone, role: input.role ?? currentRole },
   });
   return shapeUser(updated, await staffRoles());
 }

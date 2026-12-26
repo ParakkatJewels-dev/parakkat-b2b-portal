@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { PiArrowLeft, PiArrowRightBold, PiBedDuotone, PiKeyDuotone, PiMagnifyingGlassBold, PiSlidersHorizontalBold, PiUsersThreeDuotone, PiXBold } from 'react-icons/pi';
-import { HiPencil } from 'react-icons/hi2';
+import { PiCaretLeft, PiMagnifyingGlass, PiArrowRightBold, PiBedDuotone, PiKeyDuotone, PiMagnifyingGlassBold, PiSlidersHorizontalBold, PiUsersThreeDuotone, PiXBold } from 'react-icons/pi';
 import { AppShell } from '../../components/layout/AppShell';
 import { inr } from '../../components/ui/kit';
 import { Link, useSearchParams } from '../../lib/router';
@@ -22,6 +21,7 @@ import { BudgetFields, Message } from '../../shared/StaySearch';
 import { NO_BUDGET, budgetProblem, budgetText, count, nightsOf, shortDate, stayInLink, toBudget } from '../../shared/stay';
 import { addDays, ymd } from '../roomStatus';
 import { propertyPhotos } from '../property';
+import { SortButton, sortByPrice, type SortOrder } from '../../shared/SortButton';
 import { NoRooms, PhoneCounter, PropertyPicker, Step, TypeTabs } from '../../shared/QuickSearch';
 
 const TIERS = ['A', 'B', 'C'];
@@ -44,7 +44,7 @@ function SuggestionCard({ suggestion: s, numbers, sheetRead, search, filter, roo
   const outside = outsideBudget(s.total, search.budget);
   return (
     <li ref={picked ? showFoundRoom : undefined} className={`relative flex flex-col overflow-hidden rounded-[24px] bg-[var(--surface)] text-[var(--ink)] ${picked ? FOUND_ROOM : ''}`}>
-      <div className="flex h-44 shrink-0 items-center justify-center overflow-hidden bg-[var(--line)] text-[var(--muted)]">
+      <div className="flex h-72 shrink-0 items-center justify-center overflow-hidden bg-[var(--line)] text-[var(--muted)]">
         {cover ? <Photo src={cover} alt="" className="h-full w-full object-cover" /> : <PiBedDuotone aria-hidden className="h-10 w-10" />}
       </div>
       {best && <span className="absolute left-3 top-3 rounded-full bg-[#eef36b] px-3 py-1 text-xs text-[#141414]">Best for this budget</span>}
@@ -166,7 +166,7 @@ function useStayTotals(stay: Stay, tier: string, ready: boolean, shown: CatalogR
   return (quoteQ.data ?? []).flatMap((q) => (q.tiers[tier] && shown.some((r) => r.roomTypeId === q.roomTypeId) ? q.tiers[tier].total * stay.rooms : []));
 }
 
-function Results({ search, catalog, pickedType, roomType, filter }: { search: Search; catalog: CatalogRoom[]; pickedType: string | null; roomType: string; filter: RoomFilter }) {
+function Results({ search, catalog, pickedType, roomType, filter, sortOrder }: { search: Search; catalog: CatalogRoom[]; pickedType: string | null; roomType: string; filter: RoomFilter; sortOrder: SortOrder }) {
   const { checkIn, checkOut, tier, rooms, budget } = search;
   const { quoteQ } = useQuote(search);
   const statusQ = useQuery({
@@ -199,18 +199,18 @@ function Results({ search, catalog, pickedType, roomType, filter }: { search: Se
   const numbersOf = (roomTypeId: string) =>
     filtering ? (status?.categories ?? []).flatMap((c) => c.rooms).flatMap((r) => (r.roomTypeId === roomTypeId && r.nights.every((n) => n === 'free') ? withoutAcNote(r.code) : [])) : [];
   const { inBudget, nearest, full } = suggestRooms(quotes, status, { tier, rooms, budget });
-  const shown = inBudget.length > 0 ? inBudget : nearest.slice(0, 3);
+  const shown = sortByPrice(inBudget.length > 0 ? inBudget : nearest.slice(0, 3), sortOrder, (r) => r.total);
   const guests = count(search.adults, 'adult') + (search.children ? `, ${count(search.children, 'child', 'children')}` : '');
   return (
     <section ref={heading} aria-live="polite" className="mt-6 scroll-mt-28 md:mt-0">
-      <h2 className="text-2xl leading-tight text-[var(--ink)]">
+      <h2 className="text-2xl !leading-tight text-[var(--ink)]">
         {inBudget.length > 0
           ? `${count(inBudget.length, 'category', 'categories')} ${budgetText(budget)}`
           : shown.length > 0
             ? `Nothing ${budgetText(budget)}. These are the closest`
             : 'No rooms found'}
       </h2>
-      <p className="mb-4 mt-1 text-sm text-[var(--muted)]">
+      <p className="mb-4 mt-0 text-sm md:mt-1 text-[var(--muted)]">
         {shortDate(checkIn)} to {shortDate(checkOut)}, {guests}, {count(rooms, 'room')}{filtering && `, ${filterText(filter)}`}, tier {tier} prices with GST
       </p>
       {statusQ.isError && <p role="alert" className="mb-4 rounded-2xl bg-amber-100 px-4 py-3 text-sm text-amber-900">The Google Sheet could not be read for these dates, so free rooms are not known. Check the sheet before you promise a room.</p>}
@@ -237,6 +237,8 @@ export function QuickBookingPage() {
   const today = ymd(new Date());
   // A link from a room's availability check brings the property, its category and the dates.
   const [params] = useSearchParams();
+  // The order of the results, from the Sort button.
+  const [sortOrder, setSortOrder] = useState<SortOrder>('recommended');
   const linkedProperty = params.get('property') ?? '';
   const inLink = stayInLink(params);
   const linkedStay = linkedProperty && inLink && inLink.checkIn >= today ? inLink : null;
@@ -390,32 +392,41 @@ export function QuickBookingPage() {
   return (
     <AppShell>
         <>
-          <h1 className={search ? "sr-only" : "sr-only md:not-sr-only md:mb-5 md:block md:text-center md:text-3xl md:font-bold md:text-[var(--ink)]"}>Quick Booking</h1>
-          <div className={`mx-auto flex max-w-2xl items-center gap-2 ${search ? 'z-30 bg-[var(--canvas)] max-md:fixed max-md:inset-x-0 max-md:top-0 max-md:h-16 max-md:px-3 md:sticky md:top-0 md:py-2' : ''}`}>
-          {search && (
-            <button type="button" aria-label="Back" onClick={() => { setSearch(null); window.scrollTo({ top: 0 }); }} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-[var(--ink)] hover:bg-[var(--inner)]">
-              <PiArrowLeft aria-hidden className="h-5 w-5" />
-            </button>
-          )}
-          <button type="button" onClick={() => { setSheetMode('search'); setStep('where'); setSheetOpen(true); }} className={`flex min-w-0 flex-1 items-center gap-3 rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)] ${search ? 'h-12 pl-5 pr-1.5 transition-colors hover:border-[var(--field-border)]' : 'min-h-14 justify-center px-5'}`}>
-            {!search && <PiMagnifyingGlassBold aria-hidden className="h-5 w-5 shrink-0" />}
-            <span className={`min-w-0 text-left ${search ? 'flex-1' : ''}`}>
-              <span className={`block truncate font-bold ${search ? 'text-sm leading-5' : 'text-base'}`}>{search ? (properties.find((p) => p.id === search.resortId)?.name ?? 'Your search') : 'Start your search'}</span>
-              {searchSummary && <span className="block truncate text-xs leading-4 text-[var(--muted)]">{searchSummary}</span>}
-            </span>
-            {search && <span aria-hidden className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--inner)]"><HiPencil className="h-4 w-4" /></span>}
+          <h1 className={`!leading-tight text-[var(--ink)] ${search ? "sr-only lg:not-sr-only lg:mb-5" : "mb-4 md:mb-5"}`}>Quick Booking</h1>
+          <div className={`mx-auto flex max-w-2xl items-center gap-2 ${search ? 'z-30 bg-[var(--canvas)] max-md:fixed max-md:inset-x-0 max-md:top-0 max-md:h-[76px] max-md:px-3 max-md:bg-[#e8eaee] max-md:shadow-[0_1px_0_rgba(0,0,0,0.05)] dark:max-md:bg-[#1c1d21] md:sticky md:top-0 md:py-4' : ''}`}>
+          {search ? (
+            <div className="flex h-[58px] min-w-0 flex-1 items-center rounded-[22px] bg-[var(--surface)] shadow-[0_2px_8px_rgba(0,0,0,0.06)]">
+              <button type="button" aria-label="Back" onClick={() => { setSearch(null); window.scrollTo({ top: 0 }); }} className="flex h-full w-11 shrink-0 items-center justify-center rounded-l-[22px] pl-1.5 text-[var(--ink)] transition-colors hover:bg-[var(--inner)]">
+                <PiCaretLeft aria-hidden className="h-6 w-6" />
+              </button>
+              <button type="button" onClick={() => { setSheetMode('search'); setStep('where'); setSheetOpen(true); }} aria-label="Change the search" className="flex h-full min-w-0 flex-1 items-center gap-1 rounded-r-[22px] pr-1 text-left">
+                <span className="min-w-0 flex-1 pl-1">
+                  <span className="block truncate text-[13px] font-bold leading-[18px] md:text-base md:leading-6 text-[var(--ink)]">{properties.find((p) => p.id === search.resortId)?.name ?? 'Your search'}</span>
+                  {searchSummary && <span className="block truncate text-[11px] leading-4 md:text-sm md:leading-5 text-[var(--muted)]">{searchSummary}</span>}
+                </span>
+                <span aria-hidden className="h-9 w-px shrink-0 bg-black/15 dark:bg-white/20" />
+                <span aria-hidden className="flex h-10 w-11 shrink-0 items-center justify-center text-[var(--ink)]"><PiMagnifyingGlass className="h-6 w-6" /></span>
+              </button>
+            </div>
+          ) : (
+          <button type="button" onClick={() => { setSheetMode('search'); setStep('where'); setSheetOpen(true); }} className="flex min-h-14 min-w-0 flex-1 items-center justify-center gap-3 rounded-full border border-[var(--line)] bg-[var(--surface)] px-5 text-[var(--ink)]">
+            <PiMagnifyingGlassBold aria-hidden className="h-5 w-5 shrink-0" />
+            <span className="block truncate text-base font-bold">Start your search</span>
           </button>
-            <button type="button" onClick={() => { setSheetMode('filters'); setSheetOpen(true); }} aria-label="Filters" className={`relative flex shrink-0 items-center justify-center rounded-full text-[var(--ink)] ${search ? 'h-11 w-11 hover:bg-[var(--inner)]' : 'h-14 w-14 border border-[var(--line)] bg-[var(--surface)]'}`}>
+          )}
+            <button type="button" onClick={() => { setSheetMode('filters'); setSheetOpen(true); }} aria-label="Filters" className={search ? 'relative flex h-[58px] w-[58px] shrink-0 flex-col items-center justify-center gap-1 rounded-[18px] bg-[var(--surface)] text-[var(--ink)] shadow-[0_2px_8px_rgba(0,0,0,0.06)] transition-colors hover:bg-[var(--inner)]' : 'relative flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-[var(--line)] bg-[var(--surface)] text-[var(--ink)]'}>
               <PiSlidersHorizontalBold aria-hidden className="h-5 w-5" />
-              {filterCount > 0 && <span className="absolute -right-0.5 -top-0.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[11px] font-bold text-[var(--on-primary)]">{filterCount}</span>}
+              {search && <span className="text-[11px] font-bold leading-none md:text-xs">Filters</span>}
+              {filterCount > 0 && <span className="absolute -right-1.5 -top-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--primary)] px-1 text-[11px] font-bold text-[var(--on-primary)]">{filterCount}</span>}
             </button>
+            {search && <SortButton value={sortOrder} onChange={setSortOrder} />}
           </div>
           {!search && <RoomStrips properties={properties} firstId={resortId} />}
           {!search && catalogQ.isLoading && <RoomStripSkeleton />}
           {sheetOpen && (
             <div className="fixed inset-0 z-[60] flex items-end bg-black/45 backdrop-blur-sm md:items-center md:justify-center md:p-6">
             <div role="dialog" aria-modal="true" aria-label="Find rooms" className="portal flex h-[calc(100dvh-40px)] w-full flex-col overflow-hidden rounded-t-[28px] md:h-auto md:max-h-[calc(100dvh-48px)] md:max-w-[560px] md:rounded-[28px] bg-[var(--canvas)] motion-safe:animate-[sheet-up_.28s_cubic-bezier(0.22,1,0.36,1)]">
-              <div className="flex shrink-0 items-center gap-3 px-4 pb-3 pt-4">
+              <div className="flex shrink-0 items-center gap-3 px-4 pb-3 pt-4 md:pt-7">
                 <h2 className="sr-only">Find rooms</h2>
                 <span aria-hidden className="w-9 shrink-0" />
                 {sheetMode === 'filters' ? <p className="flex-1 text-center text-lg font-bold text-[var(--ink)]">Filters</p> : (property?.rooms.length ?? 0) > 0 && groupBySegment(property!.rooms).length > 1 ? <TypeTabs rooms={property!.rooms} value={roomType} onChange={setRoomType} /> : <p className="flex-1 text-center text-lg font-bold text-[var(--ink)]">Find rooms</p>}
@@ -424,13 +435,13 @@ export function QuickBookingPage() {
                 </button>
               </div>
               <form onSubmit={submit} noValidate className="flex min-h-0 flex-1 flex-col">
-                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 pb-4">
+                <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-3 pb-4 md:pb-6 md:pt-2">
                   {shownSteps.map((st) => (
                     <Step key={st.id} label={st.label} title={st.title} summary={st.summary} open={sheetMode === 'filters' || step === st.id} onOpen={() => setStep(st.id)} error={st.id === problemAt ? problem : undefined}>{st.body}</Step>
                   ))}
                 </div>
                 {!shownSteps.some((st) => st.id === problemAt) && problemLine}
-                <div className="flex shrink-0 items-center justify-between gap-4 px-5 py-3 pb-[max(16px,env(safe-area-inset-bottom))]">
+                <div className="flex shrink-0 items-center justify-between gap-4 px-5 py-3 pb-[max(16px,env(safe-area-inset-bottom))] md:pb-7">
                   <button type="button" onClick={clear} className="min-h-11 text-base font-bold text-[var(--ink)] underline underline-offset-4">Clear all</button>
                   <button type="submit" className="flex min-h-12 items-center gap-2 rounded-full bg-[var(--primary)] px-6 text-base font-bold text-[var(--on-primary)]">
                     <PiMagnifyingGlassBold aria-hidden className="h-5 w-5" />
@@ -446,7 +457,7 @@ export function QuickBookingPage() {
       {catalogQ.isError ? (
         <Message alert>Properties could not be loaded. Refresh the page and try again.</Message>
       ) : (
-        search && <Results search={search} pickedType={params.get('category')} roomType={roomType} filter={filter} catalog={properties.find((p) => p.id === search.resortId)?.rooms ?? []} />
+        search && <Results search={search} pickedType={params.get('category')} roomType={roomType} filter={filter} sortOrder={sortOrder} catalog={properties.find((p) => p.id === search.resortId)?.rooms ?? []} />
       )}
 
     </AppShell>

@@ -9,16 +9,6 @@ import natureLogo from './parakkat-nature-logo-white.png';
  * every one of those pages follows.
  */
 
-/** "Parakkat" large, with "B2B Portal" on its own line underneath, both in the page's font. */
-function BrandName({ scriptClass, restClass, className = '' }: { scriptClass: string; restClass: string; className?: string }) {
-  return (
-    <span className={`flex flex-col ${className}`}>
-      <span className={`leading-none ${scriptClass}`}>Parakkat</span>
-      <span className={`leading-tight ${restClass}`}>B2B Portal</span>
-    </span>
-  );
-}
-
 /** The theme highlight colour (the panel); buttons, links and focus rings are ink black. */
 export const ACCENT = '#eef36b';
 
@@ -36,15 +26,15 @@ export const inputClass =
   'disabled:cursor-not-allowed disabled:!bg-[#f1f5f9] disabled:text-[#64748b] ' +
   'dark:!border-[#475569] dark:!bg-[#1e293b] dark:!text-[#f8fafc] dark:!placeholder-[#94a3b8] dark:focus:!border-[#eef36b] dark:disabled:!bg-[#111a2e] dark:disabled:!text-[#64748b]';
 
-export const labelClass = 'block text-base font-medium text-[#1e293b] dark:text-[#e2e8f0]';
+export const labelClass = 'block text-sm font-medium sm:text-base text-[#1e293b] dark:text-[#e2e8f0]';
 
 export const primaryButtonClass =
-  'flex h-11 items-center justify-center gap-2 rounded-xl bg-[#151515] px-5 text-base font-medium text-white transition-[background-color,transform] ' +
+  'flex h-11 items-center justify-center gap-2 rounded-xl bg-[#151515] px-5 text-sm font-medium sm:text-base text-white transition-[background-color,transform] ' +
   'hover:bg-[#2e2e2e] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#151515]/20 active:scale-[0.98] disabled:opacity-60 ' +
   'dark:bg-[#eef36b] dark:text-[#151515] dark:hover:bg-[#e2e75a]';
 
 export const secondaryButtonClass =
-  'flex h-11 items-center justify-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#fff] px-5 text-base font-medium text-[#1e293b] transition-colors ' +
+  'flex h-11 items-center justify-center gap-2 rounded-xl border border-[#e2e8f0] bg-[#fff] px-5 text-sm font-medium sm:text-base text-[#1e293b] transition-colors ' +
   'hover:bg-[#f1f5f9] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#151515]/15 disabled:opacity-60 ' +
   'dark:border-[#1e293b] dark:bg-[#0b1324] dark:text-[#e2e8f0] dark:hover:bg-[#131c33]';
 
@@ -95,22 +85,40 @@ export function BrandMark({ className }: { className: string }) {
  * The portal's name with the logo, above the form. On large screens the name sits on the indigo
  * panel instead, so this copy only shows on small screens.
  */
+/** The logo with "Parakkat" and "B2B Partner Portal" on its baseline: the same lock-up everywhere, as on the landing page.
+ *  Colour comes from the parent (currentColor); the second line is the same colour, softened. */
+export function BrandLockup({ size = 'md' }: { size?: 'sm' | 'md' | 'lg' }) {
+  const mark = size === 'sm' ? 'h-11 w-9' : size === 'md' ? 'h-12 w-[39px]' : 'h-16 w-[52px]';
+  const name = size === 'lg' ? 'text-2xl' : size === 'md' ? 'text-lg' : 'text-base';
+  const sub = size === 'lg' ? 'text-sm' : size === 'md' ? 'text-xs' : 'text-[11px]';
+  return (
+    <span className="flex items-end gap-1.5">
+      <BrandMark className={mark} />
+      <span className={`leading-tight ${size === 'sm' ? '-mb-px' : '-mb-[3px]'}`}>
+        <span className={`block font-bold leading-none ${name}`}>Parakkat</span>
+        <span className={`mt-0.5 block leading-none opacity-70 ${sub}`}>B2B Partner Portal</span>
+      </span>
+    </span>
+  );
+}
+
 export function Brand({ linkToLogin = false }: { linkToLogin?: boolean }) {
   const content = (
     <>
-      <BrandMark className="h-11 w-9 text-[#151515] dark:text-[#eef36b]" />
-      <BrandName
-        scriptClass="text-[22px] text-[#1e293b] dark:text-[#e2e8f0]"
-        restClass="text-sm tracking-wide text-[#64748b] dark:text-[#94a3b8]"
-      />
+      {/* Same lock-up as the landing page: the mark, then the name sitting on its baseline. */}
+      <BrandMark className="h-12 w-[39px] text-[#151515] sm:h-16 sm:w-[52px] dark:text-[#eef36b]" />
+      <span className="-mb-[3px] leading-tight">
+        <span className="block text-lg font-bold leading-none text-[#151515] sm:text-2xl sm:leading-none dark:text-white">Parakkat</span>
+        <span className="mt-0.5 block text-xs leading-none text-[#151515]/60 sm:text-sm sm:leading-none dark:text-white/70">B2B Partner Portal</span>
+      </span>
     </>
   );
   return linkToLogin ? (
-    <Link to="/login" className="mb-5 flex w-fit items-end gap-2.5 lg:hidden">
+    <Link to="/login" className="mb-5 flex w-fit items-end gap-1.5 lg:hidden">
       {content}
     </Link>
   ) : (
-    <div className="mb-5 flex items-end gap-2.5 lg:hidden">{content}</div>
+    <div className="mb-5 flex items-end gap-1.5 lg:hidden">{content}</div>
   );
 }
 
@@ -216,9 +224,7 @@ export function AuthShell({ panelLabel, panel, notch, align = 'center', wide = f
 
           {/* Name at the top and content at the bottom share one column, so they can never overlap */}
           <Link to="/login" className="relative ml-8 mt-12 flex w-fit shrink-0 items-end gap-2 text-[#151515]">
-            <BrandMark className="h-16 w-[51px]" />
-            {/* Nudged 5px down beside the logo; the logo itself stays put. */}
-            <BrandName className="relative top-[5px]" scriptClass="text-[28px]" restClass="text-base tracking-wide text-[#151515]/70" />
+            <BrandLockup size="lg" />
           </Link>
 
           <div className={`relative mx-5 mt-auto max-w-xl space-y-3 pt-6 ${notch ? 'mb-[84px]' : 'mb-5'}`}>{panel}</div>
@@ -233,7 +239,7 @@ export function AuthShell({ panelLabel, panel, notch, align = 'center', wide = f
         </section>
 
         <section
-          className={`flex px-6 py-20 sm:px-10 lg:px-16 ${align === 'center' ? 'items-center' : 'items-start lg:py-16'}`}
+          className={`flex px-5 pb-10 pt-16 sm:px-10 sm:py-20 lg:px-16 ${align === 'center' ? 'items-center' : 'items-start lg:py-16'}`}
         >
           {children}
         </section>

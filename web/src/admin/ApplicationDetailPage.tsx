@@ -18,7 +18,8 @@ import { NeedsInfoModal } from './NeedsInfoModal';
 import type { ApplicationDetail, ChecklistItem, DocumentRecord } from '../types/admin';
 import type { LifecycleState } from '../types/onboarding';
 import { AlertMessage } from '../components/ui/AlertMessage';
-import { PASSWORD_MIN, suggestPassword } from '../shared/password';
+import { passwordOk, suggestPassword } from '../shared/password';
+import { PasswordChecklist } from '../shared/PasswordChecklist';
 
 /** The application states of Onboarding SOP §7, as the portal's lifecycle names them. */
 const STATE_LABEL: Record<LifecycleState, { label: string; tone: Tone }> = {
@@ -683,7 +684,7 @@ function LoginPasswordModal({
   const [sentTo, setSentTo] = useState<string | null>(null);
   const [delivered, setDelivered] = useState(true);
   const email = app.businessContactEmail ?? app.repEmail ?? '';
-  const tooShort = password.trim().length < PASSWORD_MIN;
+  const tooShort = !passwordOk(password.trim());
 
   async function confirm() {
     setBusy(true);
@@ -779,7 +780,7 @@ function LoginPasswordModal({
             </Button>
           </div>
         </Field>
-        {tooShort && <p className="text-base text-red-600">The password needs at least {PASSWORD_MIN} characters.</p>}
+        <PasswordChecklist password={password.trim()} className="mt-2" />
         {error && <AlertMessage message={error} />}
       </div>
     </Modal>

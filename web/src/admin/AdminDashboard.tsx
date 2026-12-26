@@ -35,7 +35,7 @@ function Kpi({
   const Icon = Icons[icon];
   return (
     <div
-      className={`animate-fade-up flex min-h-[148px] flex-col justify-between rounded-[22px] p-4 ${
+      className={`animate-fade-up flex flex-col justify-between gap-3 rounded-[22px] p-3.5 md:min-h-[148px] md:gap-0 md:p-4 ${
         highlight ? 'bg-[var(--accent-fill)] text-[#151515]' : 'bg-[var(--surface)] text-[var(--ink)]'
       }`}
     >
@@ -43,9 +43,9 @@ function Kpi({
         <div className={`text-base font-semibold leading-snug ${highlight ? 'text-[#151515]/80' : 'text-[var(--ink)] opacity-75'}`}>{label}</div>
         <Icon className={`h-5 w-5 shrink-0 ${highlight ? 'text-[#151515]/70' : 'text-[var(--muted)]'}`} />
       </div>
-      <div className="mt-5">
+      <div className="md:mt-5">
         <div className="stat-value truncate text-[26px] font-bold leading-tight tabular-nums sm:text-[32px] xl:text-[24px] 2xl:text-[38px]">{value}</div>
-        {sub && <div className={`mt-1.5 text-sm ${highlight ? 'text-[#151515]/70' : 'text-[var(--muted)]'}`}>{sub}</div>}
+        {sub && <div className={`mt-0.5 text-sm md:mt-1.5 ${highlight ? 'text-[#151515]/70' : 'text-[var(--muted)]'}`}>{sub}</div>}
       </div>
     </div>
   );
@@ -136,7 +136,7 @@ export function AdminDashboard() {
         title="Dashboard"
         actions={
           <>
-            <div className="relative flex h-11 items-center gap-2 rounded-full border border-[var(--field-border)] bg-[var(--surface)] px-4 text-sm font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]">
+            <div className="relative flex h-11 items-center gap-2 rounded-full border border-[var(--field-border)] max-md:hidden bg-[var(--surface)] px-4 text-sm font-medium text-[var(--ink)] transition-colors hover:border-[var(--ink)]">
               <Icons.bookings className="h-4 w-4 shrink-0 text-[var(--ink)]" />
               <select
                 value={range}
@@ -149,7 +149,7 @@ export function AdminDashboard() {
                 <option value="all">All time</option>
               </select>
             </div>
-            <QuickActions />
+            <div className="max-md:hidden"><QuickActions /></div>
           </>
         }
       />

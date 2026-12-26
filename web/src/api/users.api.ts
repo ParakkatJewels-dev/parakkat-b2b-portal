@@ -7,6 +7,7 @@ export interface PortalUser {
   id: string;
   name: string | null;
   email: string;
+  phone?: string | null;
   role: UserRole;
   status: 'ACTIVE' | 'SUSPENDED';
   mfaEnabled: boolean;
@@ -34,6 +35,8 @@ export async function listUsers(query: UserListQuery): Promise<UserList> {
 export interface NewUser {
   name: string;
   email: string;
+  /** The company phone number. */
+  phone: string;
   role: UserRole;
   agencyId?: string;
   /** Left out, the portal makes one and returns it once. */
@@ -46,7 +49,7 @@ export async function createUser(input: NewUser): Promise<{ user: PortalUser; te
 }
 
 /** Name, and for admins and sales staff the role. */
-export async function updateUser(id: string, input: { name?: string; role?: 'ADMIN' | 'SALES_MANAGER' | 'SALES_EXECUTIVE' }): Promise<PortalUser> {
+export async function updateUser(id: string, input: { name?: string; phone?: string; role?: 'ADMIN' | 'SALES_MANAGER' | 'SALES_EXECUTIVE' }): Promise<PortalUser> {
   return (await httpClient.patch(`/users/${id}`, input)).data;
 }
 

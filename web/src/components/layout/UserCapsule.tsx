@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { PiCaretUpBold, PiSignOutBold, PiUserCircleBold, PiUserPlusBold } from 'react-icons/pi';
+import { PiCaretUpBold, PiKeyBold, PiSignOutBold, PiUserCircleBold, PiUserPlusBold } from 'react-icons/pi';
+import { openPasswordWindow } from '../../shared/ChangePasswordCard';
 import * as authApi from '../../api/auth.api';
 import { Link } from '../../lib/router';
 import type { AuthUser } from '../../types/auth';
@@ -72,6 +73,10 @@ export function UserCapsule({ user, onLogout }: { user: AuthUser; onLogout: () =
               Profile
             </Link>
           )}
+          <button type="button" onClick={() => { setOpen(false); openPasswordWindow(); }} className={ITEM}>
+            <PiKeyBold aria-hidden className="h-[18px] w-[18px]" />
+            Change password
+          </button>
           {/* A sign-in gets its own slot (see store/sessionSlot.ts), so this tab stays signed in. */}
           <a href="/login" target="_blank" rel="noopener" onClick={() => setOpen(false)} className={ITEM}>
             <PiUserPlusBold aria-hidden className="h-[18px] w-[18px] shrink-0" />

@@ -1,3 +1,4 @@
+import { readChecklist } from '../review/reviewChecklist';
 import { documentStorageKey } from '../../lib/storageKey';
 import type { ActorRole, Prisma } from '@prisma/client';
 import crypto from 'node:crypto';
@@ -311,11 +312,21 @@ export async function listAgencies(params: ListAgenciesParams) {
       where,
       ...pageSlice(params),
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      include: { application: { select: { tradeName: true, repName: true, repDesignation: true } } },
+      include: {
+        application: { select: { tradeName: true, repName: true, repDesignation: true, reviewChecklist: true, decidedBy: { select: { name: true, email: true } } } },
+        relationshipManager: { select: { name: true, email: true } },
+      },
     }),
     prisma.agency.count({ where }),
   ]);
-  return { items, total, page, pageSize };
+  // Who approved it: its sales contact, else the sales executive who verified it, else who decided the registration.
+  const rows = items.map(({ application, relationshipManager, ...agency }) => {
+    const { reviewChecklist, decidedBy, ...app } = application ?? { reviewChecklist: null, decidedBy: null };
+    const person = relationshipManager ?? decidedBy;
+    const approvedBy = relationshipManager?.name || readChecklist(reviewChecklist).SALES_VERIFIED?.byName || person?.name || person?.email || null;
+    return { ...agency, application: application ? app : null, approvedBy };
+  });
+  return { items: rows, total, page, pageSize };
 }
 
 export async function getAgencyById(id: string) {

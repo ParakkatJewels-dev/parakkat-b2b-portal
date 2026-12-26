@@ -24,7 +24,7 @@ export function PageHeader({ title, subtitle, actions }: { title: string; subtit
         <h1 className="!leading-tight text-[var(--ink)]">{title}</h1>
         {subtitle && <p className="mt-0.5 text-sm text-[var(--muted)]">{subtitle}</p>}
       </div>
-      {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
+      {actions && <div className="flex flex-wrap items-center justify-end gap-2 max-sm:ml-auto">{actions}</div>}
     </div>
   );
 }

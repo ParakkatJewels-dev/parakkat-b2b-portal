@@ -95,7 +95,7 @@ export function AgentDashboard() {
         <>
           <MobileHome data={data} bookingsPath="/agent/bookings" />
           {/* LARGE SCREENS LAYOUT (OLD UI STYLE) */}
-          <div className="hidden xl:flex flex-col gap-6">
+          <div className="hidden">
             
             {/* Welcome Banner Card (Spacious layout) */}
             <div className="animate-fade-up bg-[var(--accent-fill)] rounded-[28px] p-6 text-[#151515] relative overflow-hidden">
@@ -225,7 +225,7 @@ export function AgentDashboard() {
           </div>
 
           {/* MOBILE & TABLET VIEWPORTS (COMPACT LAYOUT) */}
-          <div className="hidden md:grid xl:hidden grid-cols-1 gap-6 lg:grid-cols-3 items-start">
+          <div className="hidden">
             {/* LEFT COLUMN: Welcome Banner, KPIs, Trend Chart */}
             <div className="lg:col-span-2 space-y-6">
               
